@@ -1,8 +1,10 @@
+import { estimateTextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { commands, Disposable, ProgressLocation, window } from 'vscode';
 
 import { COMMIT_MESSAGE_PROMPT } from '@pi-code/extension/core/prompt';
 import { readModelSelection, readThinkingLevel } from '@pi-code/extension/core/settings';
-import { completeAndExtract } from '@pi-code/extension/structures/agent-runtime/helpers/complete';
+import { completeAndExtract, resolveCompletionModel } from '@pi-code/extension/structures/agent-runtime/helpers/complete';
+import { buildGitContext, resolveDiffCharBudget } from '@pi-code/extension/structures/commit-message/diff-context';
 import { getGitChanges, getGitDiffContext } from '@pi-code/extension/structures/commit-message/git';
 import { getGitRepository } from '@pi-code/extension/utilities/git';
 import { getWorkspaceUri, reportError } from '@pi-code/extension/utilities/vscode';
@@ -89,15 +91,22 @@ async function generateAndApply(
   rejectedMessage: string,
   signal: AbortSignal,
 ): Promise<void> {
+  const cwd = repo.rootUri.fsPath;
+  // Budget the diff against the very model that will answer, so a large change
+  // set can never push the one-shot prompt past its context window.
+  const model = await resolveCompletionModel(cwd, readModelSelection('commitMessageModel'));
+  const basePromptTokens = estimateTextTokens(buildPrompt('', userContext, rejectedMessage));
+  const diffCharBudget = resolveDiffCharBudget(model.contextWindow, basePromptTokens, model.maxTokens);
+  logger.debug(`Resolved diff context budget (characters: ${diffCharBudget}).`);
+
   logger.debug('Generating diff and repo context...');
   const diff = await getGitDiffContext(repo, changes, useStaged);
   logger.debug(`Generated diff context (character length: ${diff.length})`);
 
-  const gitContext = `## Git Context\n\n${wrapCodeBlock(diff, 'diff')}`;
+  const gitContext = buildGitContext(diff, changes, useStaged, diffCharBudget);
   const prompt = buildPrompt(gitContext, userContext, rejectedMessage);
   logger.debug(`Fully assembled prompt (character length: ${prompt.length})`);
 
-  const cwd = repo.rootUri.fsPath;
   const cleanMessage = await completeAndExtract(
     cwd,
     prompt,

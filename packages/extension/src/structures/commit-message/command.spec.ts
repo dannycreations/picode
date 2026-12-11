@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getGitChanges: vi.fn(),
   getGitDiffContext: vi.fn(),
   completeAndExtract: vi.fn(),
+  resolveCompletionModel: vi.fn(),
 }));
 
 vi.mock('vscode', () => ({
@@ -48,6 +49,7 @@ vi.mock('@pi-code/extension/core/prompt', () => ({ COMMIT_MESSAGE_PROMPT: 'PROMP
 
 vi.mock('@pi-code/extension/structures/agent-runtime/helpers/complete', () => ({
   completeAndExtract: mocks.completeAndExtract,
+  resolveCompletionModel: mocks.resolveCompletionModel,
 }));
 
 vi.mock('@pi-code/extension/structures/commit-message/git', () => ({
@@ -86,6 +88,8 @@ beforeEach(() => {
     useStaged: false,
   });
   mocks.getGitDiffContext.mockResolvedValue('');
+  mocks.resolveCompletionModel.mockResolvedValue({ contextWindow: 200_000, maxTokens: 4096 });
+  mocks.completeAndExtract.mockResolvedValue('feat: add widget');
   mocks.withProgress.mockImplementation(async (_options: unknown, callback: (progress: unknown, token: unknown) => Promise<unknown>) =>
     callback({}, { onCancellationRequested: vi.fn() }),
   );
@@ -166,5 +170,20 @@ describe('generate commit message cancellation', () => {
   it('does nothing when cancelled while no generation is active', () => {
     expect(() => cancelGeneration(undefined)).not.toThrow();
     expect(mocks.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('bounds an oversized diff to the model context budget while keeping all changed files', async () => {
+    const hugeDiff = Array.from({ length: 200 }, (_, index) => `diff --git a/file${index}.ts b/file${index}.ts\n+${'x'.repeat(500)}`).join('\n');
+    mocks.getGitDiffContext.mockResolvedValue(hugeDiff);
+    mocks.resolveCompletionModel.mockResolvedValue({ contextWindow: 4_096, maxTokens: 256 });
+
+    await generate(undefined);
+
+    const prompt = mocks.completeAndExtract.mock.calls[0]?.[1] as string;
+    expect(prompt).toContain('## Changed Files');
+    expect(prompt).toContain('a.ts');
+    expect(prompt).toContain('diff truncated');
+    expect(prompt.length).toBeLessThan(hugeDiff.length / 2);
+    expect(repo.inputBox.value).toBe('feat: add widget');
   });
 });

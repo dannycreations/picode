@@ -19,13 +19,7 @@ function resolveReasoning(model: Model<Api>, level: ModelThinkingLevel | undefin
   return clamped === 'off' ? undefined : clamped;
 }
 
-export async function completeAndExtract(
-  cwd: string,
-  prompt: string,
-  signal?: AbortSignal,
-  preferredModel?: ModelSelection,
-  preferredThinkingLevel?: ModelThinkingLevel,
-): Promise<string> {
+async function resolveModelFor(cwd: string, preferredModel?: ModelSelection): Promise<{ runtime: ModelRuntime; model: Model<Api> }> {
   const runtime = (await createAgentResources(cwd)).modelRuntime;
   // Reading the default model reloads the agent settings, so only pay for it
   // when the preferred selection does not name a model this runtime knows.
@@ -34,7 +28,22 @@ export async function completeAndExtract(
   if (!model) {
     throw new Error('No model configured or available. Please configure your model settings in pi-agent.');
   }
+  return { runtime, model };
+}
 
+export async function resolveCompletionModel(cwd: string, preferredModel?: ModelSelection): Promise<Model<Api>> {
+  const { model } = await resolveModelFor(cwd, preferredModel);
+  return model;
+}
+
+export async function completeAndExtract(
+  cwd: string,
+  prompt: string,
+  signal?: AbortSignal,
+  preferredModel?: ModelSelection,
+  preferredThinkingLevel?: ModelThinkingLevel,
+): Promise<string> {
+  const { runtime, model } = await resolveModelFor(cwd, preferredModel);
   const reasoning = resolveReasoning(model, preferredThinkingLevel);
   logger.debug(`Sending completion request to backend${reasoning ? ` with reasoning ${reasoning}` : ''}...`);
   const response = await runtime.completeSimple(
