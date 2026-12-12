@@ -88,6 +88,10 @@ export function getSettingsManager(cwd: string): SettingsManager {
   if (!manager) {
     manager = SettingsManager.create(cwd, getAgentDir(), { projectTrusted: isProjectTrusted(cwd) });
     settingsManagers.set(cwd, manager);
+  } else {
+    // Trust can change while the cached manager lives; refresh the snapshot
+    // instead of trusting the value captured at creation.
+    manager.setProjectTrusted(isProjectTrusted(cwd));
   }
   return manager;
 }

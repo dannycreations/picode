@@ -184,7 +184,7 @@ type SearchRequestBuilder = (query: string) => WebviewToExtensionMessage;
 
 const requestCommitSearch: SearchRequestBuilder = (query) => {
   // Drop the previous list so the menu never shows results from an older query.
-  useChatStore.getState().clearCommitResults();
+  useChatStore.setState({ commitResults: null });
   return { type: 'search_commits', query };
 };
 

@@ -311,7 +311,7 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
   // A sub-agent has a session of its own, which opens next to the task that
   // delegated the work.
   const openSubagent = useCallback((toolCallId: string): void => {
-    useChatStore.getState().openSubagentSession(toolCallId);
+    useChatStore.getState().send({ type: 'open_subagent_session', tool_call_id: toolCallId });
   }, []);
 
   // Only called from the openPath branch, so the path is always a real file.

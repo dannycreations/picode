@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defaultSettings } from '@pi-code/shared/core/settings';
-import { selectThinkingLevel, setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
+import { setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { ExtensionToWebviewMessage, ModelItem, ModelSelection } from '@pi-code/shared/core/protocol';
 import type { ChatMessage, StatsData } from '@pi-code/shared/core/types';
@@ -106,7 +106,6 @@ describe('memoized chat chrome', () => {
     expect(after.models).toBe(before.models);
     expect(after.selectedModel).toBe(before.selectedModel);
     expect(after.selectedThinkingLevel).toBe(before.selectedThinkingLevel);
-    expect(selectThinkingLevel(after)).toBe(selectThinkingLevel(before));
   });
 });
 
@@ -350,27 +349,31 @@ describe('model catalog refresh', () => {
     apply([initData([model('gpt-5', ['low'], 'openai'), model('gpt-5', ['high'], 'zen')], select('gpt-5', 'zen'))]);
 
     expect(useChatStore.getState().selectedModel).toEqual(select('gpt-5', 'zen'));
-    expect(selectThinkingLevel(useChatStore.getState())).toBe('high');
+    expect(useChatStore.getState().selectedThinkingLevel).toBe('high');
   });
 });
 
-describe('selectThinkingLevel', () => {
-  beforeEach(() => {
-    useChatStore.setState({
+describe('init_data thinking level clamp', () => {
+  const initWithLevel = (level: 'low' | 'high'): ExtensionToWebviewMessage => ({
+    type: 'init_data',
+    payload: {
       models: [model('fast', ['off', 'low']), model('deep', ['high'])],
-      selectedModel: select('deep'),
-      selectedThinkingLevel: 'low',
-    });
+      default_model: select('deep'),
+      default_thinking_level: level,
+      settings: defaultSettings(),
+      commands: [],
+    },
   });
 
-  it('clamps a stored level the selected model does not support', () => {
+  it('clamps a level the selected model does not support', () => {
     // "low" is supported by `fast` only, so the deep model falls back.
-    expect(selectThinkingLevel(useChatStore.getState())).toBe('high');
+    apply([initWithLevel('low')]);
+    expect(useChatStore.getState().selectedThinkingLevel).toBe('high');
   });
 
-  it('keeps a stored level the selected model supports', () => {
-    useChatStore.setState({ selectedThinkingLevel: 'high' });
-    expect(selectThinkingLevel(useChatStore.getState())).toBe('high');
+  it('keeps a level the selected model supports', () => {
+    apply([initWithLevel('high')]);
+    expect(useChatStore.getState().selectedThinkingLevel).toBe('high');
   });
 });
 

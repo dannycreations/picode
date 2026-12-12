@@ -1,9 +1,9 @@
 import { join, resolve } from 'node:path';
 import { CONFIG_DIR_NAME, getAgentDir, getCwdRelativePath, resolvePath } from '@earendil-works/pi-coding-agent';
-import { Minimatch } from 'minimatch';
+import { minimatch } from 'minimatch';
 
 import { parseCommand } from '@pi-code/shared/utilities/command';
-import { isWindowsAbsolutePath, normalizeSeparators, setBounded } from '@pi-code/shared/utilities/common';
+import { isWindowsAbsolutePath, normalizeSeparators } from '@pi-code/shared/utilities/common';
 
 import type { AppSettings } from '@pi-code/shared/core/settings';
 import type { CommandSegment } from '@pi-code/shared/utilities/command';
@@ -93,51 +93,18 @@ function isSafeRegexPattern(source: string): boolean {
   return !UNSAFE_REGEX_PATTERNS.some((pattern) => pattern.test(source));
 }
 
-const PATTERN_CACHE_LIMIT = 256;
-const regexCache = new Map<string, RegExp | null>();
-
-function compiledRegex(source: string): RegExp | null {
-  const cached = regexCache.get(source);
-  if (cached !== undefined) return cached;
-
-  let compiled: RegExp | null = null;
-  if (isSafeRegexPattern(source)) {
-    try {
-      compiled = new RegExp(source, 'i');
-    } catch {
-      compiled = null;
-    }
-  }
-
-  setBounded(regexCache, source, compiled, PATTERN_CACHE_LIMIT);
-  return compiled;
-}
-
 function matchesRegexPattern(source: string, candidate: string): boolean {
-  if (candidate.length > MAX_REGEX_INPUT_LENGTH) {
+  if (candidate.length > MAX_REGEX_INPUT_LENGTH || !isSafeRegexPattern(source)) return false;
+  try {
+    return new RegExp(source, 'i').test(candidate);
+  } catch {
     return false;
   }
-  const pattern = compiledRegex(source);
-  if (!pattern) {
-    return false;
-  }
-  return pattern.test(candidate);
-}
-
-const globCache = new Map<string, Minimatch>();
-
-function globMatcher(pattern: string): Minimatch {
-  let matcher = globCache.get(pattern);
-  if (!matcher) {
-    matcher = new Minimatch(pattern, { nocase: true, dot: true });
-    setBounded(globCache, pattern, matcher, PATTERN_CACHE_LIMIT);
-  }
-  return matcher;
 }
 
 export function matchesGlob(pattern: string, filePath: string): boolean {
   if (!pattern || !filePath) return false;
-  return globMatcher(pattern).match(normalizeSeparators(filePath));
+  return minimatch(normalizeSeparators(filePath), pattern, { nocase: true, dot: true });
 }
 
 function looksAbsolute(path: string): boolean {
@@ -154,16 +121,9 @@ interface NormalizedPattern {
   readonly isAbsolute: boolean;
 }
 
-const normalizedPatternCache = new Map<string, NormalizedPattern>();
-
 function normalizePatternForPathMatch(pattern: string): NormalizedPattern {
-  const cached = normalizedPatternCache.get(pattern);
-  if (cached) return cached;
-
   const expanded = pattern.startsWith('~') ? resolvePath(pattern) : pattern;
-  const normalized: NormalizedPattern = { comparable: comparableForm(expanded), isAbsolute: looksAbsolute(expanded) };
-  setBounded(normalizedPatternCache, pattern, normalized, PATTERN_CACHE_LIMIT);
-  return normalized;
+  return { comparable: comparableForm(expanded), isAbsolute: looksAbsolute(expanded) };
 }
 
 interface PathForms {

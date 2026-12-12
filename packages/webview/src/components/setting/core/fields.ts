@@ -66,18 +66,18 @@ export const SETTING_FIELDS: SettingFieldRegistry = {
   delegationTaskModel: { tab: 'behaviour', label: 'Delegation task model' },
   delegationTaskThinkingLevel: { tab: 'behaviour', label: 'Delegation task thinking level', parent: 'delegationTaskModel' },
   maxConcurrentFileReads: { tab: 'behaviour', label: 'Concurrent file reads limit' },
-  maxCommandTimeoutMs: { tab: 'behaviour', label: 'Command timeout limit' },
+  maxCommandTimeoutMs: { tab: 'behaviour', label: 'Command timeout limit', slider: { step: 60_000, unit: 'min', scale: 60_000 } },
   retryOnError: { tab: 'behaviour', label: 'Retry on error' },
-  minTextAttachment: { tab: 'behaviour', label: 'Text attachment threshold' },
+  minTextAttachment: { tab: 'behaviour', label: 'Text attachment threshold', slider: { step: 100 } },
 
   autoCompactContext: { tab: 'context', label: 'Automatic trigger compaction' },
-  autoCompactContextPercent: { tab: 'context', label: 'Compaction threshold', parent: 'autoCompactContext' },
+  autoCompactContextPercent: { tab: 'context', label: 'Compaction threshold', parent: 'autoCompactContext', slider: { unit: '%' } },
   maxOpenTabsContext: { tab: 'context', label: 'Open tabs context limit' },
   maxWorkspaceFiles: { tab: 'context', label: 'Workspace files context limit' },
   excludeIgnoredFiles: { tab: 'context', label: 'Exclude ignored files', parent: 'maxWorkspaceFiles' },
   maxGitStatusFiles: { tab: 'context', label: 'Git status max files' },
-  maxToolOutputLines: { tab: 'context', label: 'Tool output line limit' },
-  maxToolOutputSizeKb: { tab: 'context', label: 'Tool output size limit' },
+  maxToolOutputLines: { tab: 'context', label: 'Tool output line limit', slider: { step: 100 } },
+  maxToolOutputSizeKb: { tab: 'context', label: 'Tool output size limit', slider: { step: 5, unit: 'KB' } },
 };
 
 const FIELD_KEYS = Object.keys(SETTING_FIELDS) as readonly SettingKey[];

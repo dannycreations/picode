@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { formatPathRelativeToCwdOrAbsolute, getCwdRelativePath } from '@earendil-works/pi-coding-agent';
 
 import { logger } from '@pi-code/shared/core/logger';
-import { containsIgnoreCase, pathCollator, setBounded, standardizePath } from '@pi-code/shared/utilities/common';
+import { containsIgnoreCase, pathCollator, standardizePath } from '@pi-code/shared/utilities/common';
 
 import type { LineRange } from '@pi-code/shared/core/types';
 
@@ -100,34 +100,18 @@ const MAX_RESULTS = 50;
 const MAX_SCANNED = 8000;
 const SEARCH_MAX_DEPTH = 2;
 
-const LISTING_TTL_MS = 1000;
-const LISTING_CACHE_LIMIT = 8;
-
 interface DirectoryListing {
   readonly rel: string;
   readonly isFile: boolean;
   readonly isDir: boolean;
 }
 
-interface CachedListing {
-  readonly at: number;
-  readonly entries: DirectoryListing[];
-}
-
-const listingCache = new Map<string, CachedListing>();
-
-async function listSearchableDirectory(start: string, cwd: string): Promise<DirectoryListing[]> {
-  const key = `${cwd}\u0000${start}`;
-  const cached = listingCache.get(key);
-  if (cached && Date.now() - cached.at < LISTING_TTL_MS) return cached.entries;
-
+async function listSearchableDirectory(start: string, cwd: string, maxDepth: number): Promise<DirectoryListing[]> {
   const entries: DirectoryListing[] = [];
-  for await (const { rel, entry } of walkDirectory(start, SEARCH_MAX_DEPTH, cwd)) {
+  for await (const { rel, entry } of walkDirectory(start, maxDepth, cwd)) {
     entries.push({ rel, isFile: entry.isFile, isDir: entry.isDir });
     if (entries.length >= MAX_SCANNED) break;
   }
-
-  setBounded(listingCache, key, { at: Date.now(), entries }, LISTING_CACHE_LIMIT);
   return entries;
 }
 
@@ -142,27 +126,23 @@ export async function searchWorkspaceFiles(query: string, cwd: string): Promise<
   // be rendered as absolute paths from an unrelated tree.
   if (getCwdRelativePath(start, cwd) === undefined) return [];
 
+  // A bare query lists the top level only; a named query searches deeper and ranks matches.
+  const listing = await listSearchableDirectory(start, cwd, needle === '' ? 0 : SEARCH_MAX_DEPTH);
+  const entries = listing.filter((entry) => entry.isFile || entry.isDir);
+
   if (needle === '') {
-    const entries: DirectoryListing[] = [];
-    for await (const { rel, entry } of walkDirectory(start, 0, cwd)) {
-      if (entry.isFile || entry.isDir) entries.push({ rel, isFile: entry.isFile, isDir: entry.isDir });
-    }
     return entries
       .sort((a, b) => pathCollator.compare(a.rel, b.rel))
       .slice(0, MAX_RESULTS)
       .map(toSearchPath);
   }
 
-  const matches: DirectoryListing[] = [];
-  const listing = await listSearchableDirectory(start, cwd);
-  for (let index = 0; index < listing.length; index++) {
-    const entry = listing[index];
-    if (!entry.isFile && !entry.isDir) continue;
-    if (!containsIgnoreCase(entry.rel, needle)) continue;
-    matches.push(entry);
-  }
-
-  return rankEntries(matches, needle).slice(0, MAX_RESULTS).map(toSearchPath);
+  return rankEntries(
+    entries.filter((entry) => containsIgnoreCase(entry.rel, needle)),
+    needle,
+  )
+    .slice(0, MAX_RESULTS)
+    .map(toSearchPath);
 }
 
 const MEGABYTE = 1024 * 1024;

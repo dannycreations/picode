@@ -84,7 +84,9 @@ async function main(): Promise<void> {
   console.log('Shared module is platform-agnostic.');
 }
 
-void main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (resolve(process.argv[1] ?? '') === resolve(import.meta.filename)) {
+  void main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

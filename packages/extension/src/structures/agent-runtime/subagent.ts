@@ -4,50 +4,19 @@ import { createAgentSessionFromServices, SessionManager } from '@earendil-works/
 
 import { SUBAGENT_MUTATION_RULES, SUBAGENT_PROMPT } from '@pi-code/extension/core/prompt';
 import { applySessionOverrides, readModelSelection, readThinkingLevel } from '@pi-code/extension/core/settings';
-import {
-  attachLiveSubagentSession,
-  registerSubagentSession,
-  unregisterLiveSubagent,
-} from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { attachLiveSubagentSession, unregisterLiveSubagent } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { createAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
 import { sumUsages } from '@pi-code/extension/structures/chat-session/session';
-import { deleteFileTool } from '@pi-code/extension/structures/tool-call/delete-file';
-import { editFileTool } from '@pi-code/extension/structures/tool-call/edit-file';
-import { executeCommandTool } from '@pi-code/extension/structures/tool-call/execute-command';
-import { readFileTool } from '@pi-code/extension/structures/tool-call/read-file';
-import { writeFileTool } from '@pi-code/extension/structures/tool-call/write-file';
+import { CORE_TOOLS, subagentTools } from '@pi-code/extension/structures/tool-call';
 import { createIsolatedWorktree, integrateIsolatedWorktree, removeWorktreeDirectory, withWorktreeLock } from '@pi-code/extension/utilities/worktree';
 import { logger } from '@pi-code/shared/core/logger';
 import { elapsedSeconds, standardizePath } from '@pi-code/shared/utilities/common';
 
 import type { Api, Model } from '@earendil-works/pi-ai';
-import type { AgentSession, AgentSessionEvent, ModelRuntime, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, AgentSessionEvent, ModelRuntime } from '@earendil-works/pi-coding-agent';
+import type { SubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import type { SubagentToolName } from '@pi-code/extension/structures/tool-call';
 import type { IsolatedWorktree } from '@pi-code/extension/utilities/worktree';
-import type { ToolName } from '@pi-code/shared/core/types';
-
-const SUBAGENT_TOOLS = {
-  read_file: readFileTool,
-  write_file: writeFileTool,
-  edit_file: editFileTool,
-  delete_file: deleteFileTool,
-  execute_command: executeCommandTool,
-} satisfies Record<string, ToolDefinition>;
-
-type SubagentToolName = keyof typeof SUBAGENT_TOOLS;
-
-const READ_ONLY_TOOLS: readonly SubagentToolName[] = ['read_file', 'execute_command'];
-const MUTATING_TOOLS: readonly SubagentToolName[] = ['write_file', 'edit_file', 'delete_file'];
-
-export function subagentTools(mutate: boolean): readonly SubagentToolName[] {
-  return mutate ? [...READ_ONLY_TOOLS, ...MUTATING_TOOLS] : READ_ONLY_TOOLS;
-}
-
-export interface SubagentUsage {
-  readonly turns: number;
-  readonly tokensIn: number;
-  readonly tokensOut: number;
-  readonly cost: number;
-}
 
 export interface SubagentOutcome {
   readonly text: string;
@@ -66,8 +35,6 @@ interface SubagentInput {
   readonly toolCallId: string;
   readonly onProgress?: (steps: string) => void;
 }
-
-export const SPAWN_SUBAGENT_TOOL_NAME = 'spawn_subagent' as ToolName;
 
 const MAX_CONCURRENT_SUBAGENTS = 3;
 const MAX_SUBAGENT_STEP_HISTORY = 10;
@@ -216,12 +183,8 @@ async function createChildSession(
     // transcript already records the delegation and its result.
     sessionManager: SessionManager.inMemory(cwd),
     tools: [...tools],
-    customTools: tools.map((tool) => SUBAGENT_TOOLS[tool]),
+    customTools: CORE_TOOLS.filter((tool) => (tools as readonly string[]).includes(tool.name)),
   });
-
-  // Tag this child session so the shared tool policy knows a confirmation
-  // prompt came from a sub-agent.
-  registerSubagentSession(session.sessionId, toolCallId);
 
   // The registry keeps the session reachable after this run ends, so the user
   // can open the sub-agent's own transcript the way they open a task.
@@ -362,26 +325,4 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
 
 function emptyUsage(): SubagentUsage {
   return { turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 };
-}
-
-// Sub-agent are in-memory, so their spend never reaches the persisted
-// session file. The parent's live header stats are the only place it can show
-// up, so each records here keyed by parent session and is folded into the
-// next `agent_settled` payload, then cleared.
-const childUsageBySession = new Map<string, SubagentUsage>();
-
-export function recordSubagentUsage(sessionId: string, usage: SubagentUsage): void {
-  const previous = childUsageBySession.get(sessionId) ?? emptyUsage();
-  childUsageBySession.set(sessionId, {
-    turns: previous.turns + usage.turns,
-    tokensIn: previous.tokensIn + usage.tokensIn,
-    tokensOut: previous.tokensOut + usage.tokensOut,
-    cost: previous.cost + usage.cost,
-  });
-}
-
-export function takeSubagentUsage(sessionId: string): SubagentUsage {
-  const usage = childUsageBySession.get(sessionId) ?? emptyUsage();
-  childUsageBySession.delete(sessionId);
-  return usage;
 }

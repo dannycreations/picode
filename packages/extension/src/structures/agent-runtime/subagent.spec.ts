@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  formatSubagentStep,
-  lastAssistantText,
-  recordSubagentUsage,
-  subagentTools,
-  takeSubagentUsage,
-} from '@pi-code/extension/structures/agent-runtime/subagent';
+import { recordSubagentUsage, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { formatSubagentStep, lastAssistantText } from '@pi-code/extension/structures/agent-runtime/subagent';
+import { subagentTools } from '@pi-code/extension/structures/tool-call';
 
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
 

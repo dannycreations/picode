@@ -30,6 +30,18 @@ afterEach(() => {
 });
 
 describe('executeCommandTool', () => {
+  it('fails instead of running in the workspace when cwd does not exist', async () => {
+    const result = (await executeCommandTool.execute(
+      'bad-cwd-test',
+      { command: 'node -e "process.stdout.write(process.cwd())"', cwd: 'no-such-directory' },
+      undefined,
+      undefined,
+      { cwd: process.cwd() } as any,
+    )) as any;
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).not.toContain(process.cwd());
+  });
+
   it('respects requested timeout', async () => {
     const result = (await executeCommandTool.execute(
       'test-id',

@@ -110,7 +110,7 @@ export const CodeBlock = memo(({ source, language }: CodeBlockProps) => {
 
       {isHovered && (
         <div className="absolute top-2 right-2 flex items-center bg-vscode-editor-background/85 backdrop-blur-sm border border-vscode-editorGroup-border rounded p-0.5 z-10 gap-0.5 select-none pointer-events-auto">
-          <CopyButton text={throttledSource} size={14} />
+          <CopyButton text={throttledSource} />
         </div>
       )}
     </div>

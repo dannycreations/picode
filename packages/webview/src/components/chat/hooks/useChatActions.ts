@@ -42,21 +42,20 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
 
     const outgoing = outgoingAttachments(attachments);
 
-    const store = useChatStore.getState();
-    store.setActiveTask((prev) =>
-      prev
+    useChatStore.setState((state) => ({
+      isRunning: true,
+      activeTask: state.activeTask
         ? {
-            ...prev,
-            messages: patchMessage(prev.messages, questionId, {
+            ...state.activeTask,
+            messages: patchMessage(state.activeTask.messages, questionId, {
               toolStatus: 'completed',
               diff: answer,
               ...(outgoing && { attachments: outgoing }),
             }),
           }
         : null,
-    );
-    store.setIsRunning(true);
-    store.send({ type: 'question_response', question_id: questionId, text: answer, attachments: outgoing });
+    }));
+    useChatStore.getState().send({ type: 'question_response', question_id: questionId, text: answer, attachments: outgoing });
   }, []);
 
   const handleSendPrompt = useCallback(
@@ -103,10 +102,12 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
 
       const userMsg = buildUserMessage(promptText, attachments);
 
-      store.setIsRunning(true);
-      store.setActiveTask((prev) =>
-        prev ? { ...prev, messages: [...prev.messages, userMsg] } : createActiveTask(ACTIVE_TASK_ID, promptText, [userMsg]),
-      );
+      useChatStore.setState((state) => ({
+        isRunning: true,
+        activeTask: state.activeTask
+          ? { ...state.activeTask, messages: [...state.activeTask.messages, userMsg] }
+          : createActiveTask(ACTIVE_TASK_ID, promptText, [userMsg]),
+      }));
       store.send({
         type: 'send_message',
         text: promptText,
@@ -128,7 +129,7 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
     if (!subagent?.isRunning) return;
 
     const userMsg = buildUserMessage(promptText, attachments);
-    store.setSubagent({ ...subagent, task: { ...subagent.task, messages: [...subagent.task.messages, userMsg] } });
+    useChatStore.setState({ subagent: { ...subagent, task: { ...subagent.task, messages: [...subagent.task.messages, userMsg] } } });
     store.send({
       type: 'send_subagent_message',
       tool_call_id: subagent.toolCallId,
@@ -139,9 +140,8 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
 
   const handleToolResponse = useCallback((msgId: string, approved: boolean): void => {
     const store = useChatStore.getState();
-    store.setIsRunning(true);
     // The approval can sit in the task and in the sub-agent session at once,
-    // so both copies are settled here.
+    // so both copies are settled here; answering also marks the task running.
     store.respondToApproval(msgId, approved);
     store.send({ type: 'tool_response', approval_id: msgId, approved });
   }, []);
@@ -153,10 +153,7 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
   const handleCloseTask = useCallback((): void => {
     const store = useChatStore.getState();
     store.send({ type: 'cancel_task' });
-    store.setActiveTask(null);
-    store.setSubagent(null);
-    store.setIsRunning(false);
-    store.setView('chat');
+    useChatStore.setState({ activeTask: null, subagent: null, isRunning: false, view: 'chat' });
   }, []);
 
   const handleDeleteActiveTask = useCallback((): void => {
@@ -164,8 +161,7 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
     if (store.activeTask?.path) store.deleteSessions([store.activeTask.path]);
     // The host's delete_sessions handler cancels the running agent and
     // re-streams the scopes, so we only clear the local view here.
-    store.setActiveTask(null);
-    store.setIsRunning(false);
+    useChatStore.setState({ activeTask: null, isRunning: false });
   }, []);
 
   return {

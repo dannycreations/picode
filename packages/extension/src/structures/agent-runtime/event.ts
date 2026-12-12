@@ -1,7 +1,6 @@
 import { uuidv7 } from '@earendil-works/pi-ai';
 
-import { isSubagentSession } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
-import { SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/subagent';
+import { isSubagentSession, SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { logger } from '@pi-code/shared/core/logger';
 import { isSubagentEvent } from '@pi-code/shared/core/protocol';
 import { resolveContextLimit } from '@pi-code/shared/utilities/common';
@@ -9,14 +8,6 @@ import { resolveContextLimit } from '@pi-code/shared/utilities/common';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { ExtensionToWebviewMessage, SubagentEvent } from '@pi-code/shared/core/protocol';
 import type { StatsData, ToolName, ToolResultDetails } from '@pi-code/shared/core/types';
-
-interface SessionStatsEntry {
-  readonly entryCount: number;
-  readonly modelKey: string;
-  readonly stats: StatsData;
-}
-
-const statsCache = new WeakMap<AgentSession, SessionStatsEntry>();
 
 interface ToolResultPart {
   readonly type: string;
@@ -225,8 +216,6 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
       return { message: { type: 'compaction_start' }, apiRequestId };
 
     case 'compaction_end': {
-      // The compaction rewrote the branch the context usage is read from.
-      statsCache.delete(session);
       const stats = createStats(session);
       return stats ? { message: { type: 'compaction_end', payload: stats }, apiRequestId } : { message: null, apiRequestId };
     }
@@ -261,17 +250,8 @@ export function toSubagentEvent(message: ExtensionToWebviewMessage): SubagentEve
 
 export function createStats(session: AgentSession): StatsData | undefined {
   try {
-    const entryCount = session.sessionManager.getEntryCount();
-    // The context window comes from the routed model when one is set, so the
-    // key names that model. Two providers can share a model id, and a switch
-    // between them changes the limit without changing the entry count.
-    const limitsModel = session.routedModel?.model ?? session.model;
-    const modelKey = limitsModel ? `${limitsModel.provider}/${limitsModel.id}` : '';
-    const cached = statsCache.get(session);
-    if (cached && cached.entryCount === entryCount && cached.modelKey === modelKey) return cached.stats;
-
     const stats = session.getSessionStats();
-    const result: StatsData = {
+    return {
       tokensIn: stats.tokens.input,
       tokensOut: stats.tokens.output,
       cacheReads: stats.tokens.cacheRead,
@@ -280,8 +260,6 @@ export function createStats(session: AgentSession): StatsData | undefined {
       contextTokens: stats.contextUsage?.tokens ?? null,
       contextLimit: resolveContextLimit(stats.contextUsage?.contextWindow ?? session.model?.contextWindow),
     };
-    statsCache.set(session, { entryCount, modelKey, stats: result });
-    return result;
   } catch (err) {
     logger.error('Failed to create session stats message:', err);
     return undefined;

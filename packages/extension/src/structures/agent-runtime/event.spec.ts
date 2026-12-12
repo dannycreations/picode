@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { registerSubagentSession, unregisterSubagentSession } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import {
+  attachLiveSubagentSession,
+  recordSubagentUsage,
+  registerLiveSubagent,
+  takeSubagentUsage,
+  unregisterLiveSubagent,
+} from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { mapEvent, toolResultText, toSubagentEvent } from '@pi-code/extension/structures/agent-runtime/event';
-import { recordSubagentUsage, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/subagent';
 import { logger } from '@pi-code/shared/core/logger';
 
 describe('toolResultText', () => {
@@ -73,7 +78,8 @@ describe('mapEvent', () => {
     });
 
     // 2. With subagent registration
-    registerSubagentSession('test-session-123', 'call-1');
+    registerLiveSubagent('call-1', 'find files', 'find the leak');
+    attachLiveSubagentSession('call-1', { sessionId: 'test-session-123', dispose: () => {} } as any);
     try {
       const result2 = mapEvent(mockEvent, makeSession(), null);
       expect(result2.message?.type).toBe('tool_execution_start');
@@ -84,7 +90,7 @@ describe('mapEvent', () => {
         subagent: true,
       });
     } finally {
-      unregisterSubagentSession('test-session-123');
+      unregisterLiveSubagent('call-1');
     }
   });
 
@@ -130,7 +136,8 @@ describe('mapEvent', () => {
   });
 
   it('folds recorded sub-agent spend into the settled header exactly once', () => {
-    registerSubagentSession('settle-session', 'call-1');
+    registerLiveSubagent('call-1', 'find files', 'find the leak');
+    attachLiveSubagentSession('call-1', { sessionId: 'settle-session', dispose: () => {} } as any);
     recordSubagentUsage('settle-session', { turns: 2, tokensIn: 10, tokensOut: 20, cost: 0.3 });
     try {
       const first = mapEvent({ type: 'agent_settled' } as any, makeSession({ sessionId: 'settle-session' }), null);
@@ -144,7 +151,7 @@ describe('mapEvent', () => {
       expect(second.message).toMatchObject({ type: 'agent_settled', payload: { tokensIn: 10, tokensOut: 20, totalCost: 0.5 } });
     } finally {
       takeSubagentUsage('settle-session');
-      unregisterSubagentSession('settle-session');
+      unregisterLiveSubagent('call-1');
     }
   });
 

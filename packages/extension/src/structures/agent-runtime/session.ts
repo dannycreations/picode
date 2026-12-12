@@ -4,31 +4,14 @@ import { applySessionOverrides, readAppSettings } from '@pi-code/extension/core/
 import { loadMcpConfig, setActiveMcpConfig } from '@pi-code/extension/structures/agent-runtime/mcp/config';
 import { mcpGateway } from '@pi-code/extension/structures/agent-runtime/mcp/manager';
 import { createAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
-import { askQuestionTool } from '@pi-code/extension/structures/tool-call/ask-question';
-import { deleteFileTool } from '@pi-code/extension/structures/tool-call/delete-file';
-import { editFileTool } from '@pi-code/extension/structures/tool-call/edit-file';
-import { executeCommandTool } from '@pi-code/extension/structures/tool-call/execute-command';
+import { CORE_TOOLS } from '@pi-code/extension/structures/tool-call';
 import { mcpTool } from '@pi-code/extension/structures/tool-call/mcp';
-import { readFileTool } from '@pi-code/extension/structures/tool-call/read-file';
 import { spawnSubagentTool } from '@pi-code/extension/structures/tool-call/spawn-subagent';
-import { updateTodoTool } from '@pi-code/extension/structures/tool-call/update-todo';
-import { writeFileTool } from '@pi-code/extension/structures/tool-call/write-file';
 import { isProjectTrusted } from '@pi-code/extension/utilities/vscode';
 
 import type { AgentSessionServices, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { McpConfig } from '@pi-code/extension/structures/agent-runtime/mcp/config';
 import type { ToolName } from '@pi-code/shared/core/types';
-
-const CUSTOM_TOOLS = [
-  deleteFileTool,
-  editFileTool,
-  readFileTool,
-  writeFileTool,
-  executeCommandTool,
-  askQuestionTool,
-  updateTodoTool,
-  spawnSubagentTool,
-] as const;
 
 interface CreatedSession {
   readonly session: AgentSession;
@@ -62,7 +45,7 @@ export async function createSession(cwd: string, sessionPath?: string): Promise<
   if (!settings.enableSubagentTool) disabledTools.add('spawn_subagent');
 
   // The annotation widens the element type so the MCP proxy can be pushed below.
-  const enabledTools: ToolDefinition[] = CUSTOM_TOOLS.filter((tool) => !disabledTools.has(tool.name as ToolName));
+  const enabledTools: ToolDefinition[] = [...CORE_TOOLS, spawnSubagentTool].filter((tool) => !disabledTools.has(tool.name as ToolName));
 
   // The MCP gateway is inert without configuration, so the config itself
   // decides whether the proxy tool exists at all.

@@ -42,8 +42,6 @@ export function getActiveMcpConfig(): McpConfig {
 
 type ParsedServer = { ok: true; server?: McpServerConfig } | { ok: false; error: string };
 
-type DeclaredKind = { readonly kind: 'local' | 'remote' } | { readonly error: string };
-
 export function parseMcpServer(raw: unknown): ParsedServer {
   if (!isRecord(raw)) {
     return { ok: false, error: 'entry must be an object' };
@@ -51,9 +49,22 @@ export function parseMcpServer(raw: unknown): ParsedServer {
 
   if (raw['disabled'] === true) return { ok: true };
 
-  const declared = declaredKind(raw);
-  if (declared !== undefined && 'error' in declared) {
-    return { ok: false, error: declared.error };
+  const declaredType = raw['type'];
+  let declaredKind: 'local' | 'remote' | undefined;
+  if (declaredType !== undefined) {
+    if (typeof declaredType !== 'string') return { ok: false, error: '`type` must be a string' };
+    switch (declaredType.toLowerCase()) {
+      case 'stdio':
+        declaredKind = 'local';
+        break;
+      case 'http':
+      case 'streamable-http':
+      case 'streamablehttp':
+        declaredKind = 'remote';
+        break;
+      default:
+        return { ok: false, error: `\`type\` "${declaredType}" is unsupported, use \`stdio\` or \`http\`` };
+    }
   }
 
   const autorun = raw['autorun'];
@@ -70,11 +81,10 @@ export function parseMcpServer(raw: unknown): ParsedServer {
     return { ok: false, error: 'specify either `command` or `url`, not both' };
   }
 
-  // A declared `type` fixes the shape, so the entry has to agree with it.
-  if (declared?.kind === 'local' && url !== undefined) {
+  if (declaredKind === 'local' && url !== undefined) {
     return { ok: false, error: 'a local server starts from `command`, so drop `url`' };
   }
-  if (declared?.kind === 'remote' && command !== undefined) {
+  if (declaredKind === 'remote' && command !== undefined) {
     return { ok: false, error: 'a remote server is reached over `url`, so drop `command`' };
   }
 
@@ -214,29 +224,6 @@ function unwrapMcpServers(raw: unknown): { readonly servers: Readonly<Record<str
   if (wrapped === undefined) return { servers: raw };
   if (!isRecord(wrapped)) return { error: '`mcpServers` must be an object' };
   return { servers: wrapped };
-}
-
-function declaredKind(record: Record<string, unknown>): DeclaredKind | undefined {
-  const value = record['type'];
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string') return { error: '`type` must be a string' };
-
-  const kind = kindFromType(value);
-  if (kind === undefined) return { error: `\`type\` "${value}" is unsupported, use \`stdio\` or \`http\`` };
-  return { kind };
-}
-
-function kindFromType(value: string): 'local' | 'remote' | undefined {
-  switch (value.toLowerCase()) {
-    case 'stdio':
-      return 'local';
-    case 'http':
-    case 'streamable-http':
-    case 'streamablehttp':
-      return 'remote';
-    default:
-      return undefined;
-  }
 }
 
 function optionalTimeout(record: Record<string, unknown>): number | undefined {

@@ -1,11 +1,9 @@
 import { contentText, uuidv7 } from '@earendil-works/pi-ai';
 import { calculateContextTokens, getLastAssistantUsage, getLatestCompactionEntry } from '@earendil-works/pi-coding-agent';
 
-import { clearApprovalDuration, getApprovalDuration } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
 import { toBase64DataUrl } from '@pi-code/extension/utilities/codec';
 import { logger } from '@pi-code/shared/core/logger';
 import { elapsedSeconds, findReplaceableFailedRequest, parseTextAttachment, resolveContextLimit } from '@pi-code/shared/utilities/common';
-import { buildToolSections } from '@pi-code/shared/utilities/tool';
 
 import type { ImageContent, TextContent, ThinkingContent, ToolCall, Usage } from '@earendil-works/pi-ai';
 import type { AgentSession, SessionEntry, SessionEntryBase, SessionMessageEntry } from '@earendil-works/pi-coding-agent';
@@ -221,10 +219,7 @@ function patchToolCall(result: ChatMessage[], msg: Extract<SessionMessage, { rol
   const resultText = contentText(msg.content);
   const details = msg.details as ToolResultDetails;
 
-  const rawDuration = elapsedSeconds(existing.timestamp, timestamp);
-  const approvalMs = getApprovalDuration(msg.toolCallId);
-  clearApprovalDuration(msg.toolCallId);
-  const netDuration = approvalMs !== undefined ? elapsedSeconds(existing.timestamp, timestamp - approvalMs) : rawDuration;
+  const duration = elapsedSeconds(existing.timestamp, timestamp);
 
   result[index] = {
     ...existing,
@@ -233,7 +228,7 @@ function patchToolCall(result: ChatMessage[], msg: Extract<SessionMessage, { rol
     diff: details?.diff || resultText,
     todos: details?.todos,
     files: details?.files,
-    duration: details?.duration !== undefined ? details.duration : netDuration,
+    duration: details?.duration !== undefined ? details.duration : duration,
     errorMessage: msg.isError ? resultText : existing.errorMessage,
     subtitle: details?.subtitle,
   };
@@ -296,7 +291,6 @@ function measureContextTokens(entries: readonly SessionEntry[]): number | null {
 
 export function loadSessionTranscript(entries: readonly SessionEntry[], contextLimit: number): { messages: ChatMessage[]; stats: StatsData } {
   const messages = convertSessionEntries(entries);
-  fillToolSections(messages);
   const stats = calculateSessionStats(entries, contextLimit);
   return { messages, stats };
 }
@@ -320,7 +314,7 @@ export function loadSubagentTranscript(session: AgentSession, task: string): { m
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
     if (message.sender !== 'tool' || finishedToolCalls.has(message.id)) continue;
-    messages[index] = withToolSections({ ...message, toolStatus: 'running' });
+    messages[index] = { ...message, toolStatus: 'running' };
   }
 
   // A response that is still streaming is not in the transcript yet, so its row
@@ -330,21 +324,8 @@ export function loadSubagentTranscript(session: AgentSession, task: string): { m
   if (streaming?.role === 'assistant') {
     const rows: ChatMessage[] = [];
     appendAssistantTurn(rows, `streaming-${session.sessionId}`, streaming, streaming.timestamp);
-    for (const row of rows) messages.push(withToolSections(row));
+    for (const row of rows) messages.push(row);
   }
 
   return { messages, stats };
-}
-
-function withToolSections(message: ChatMessage): ChatMessage {
-  return message.sender === 'tool' ? { ...message, toolSections: buildToolSections(message) } : message;
-}
-
-function fillToolSections(messages: ChatMessage[]): void {
-  // The tool rows carry their sections, so the webview does not rebuild them
-  // on every render. Filling them in place keeps the transcript one array
-  // instead of a converted copy plus a sectioned copy.
-  for (let index = 0; index < messages.length; index++) {
-    messages[index] = withToolSections(messages[index]);
-  }
 }

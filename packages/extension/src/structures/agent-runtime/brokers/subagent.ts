@@ -1,6 +1,16 @@
 import { logger } from '@pi-code/shared/core/logger';
 
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
+import type { ToolName } from '@pi-code/shared/core/types';
+
+export const SPAWN_SUBAGENT_TOOL_NAME = 'spawn_subagent' as ToolName;
+
+export interface SubagentUsage {
+  readonly turns: number;
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  readonly cost: number;
+}
 
 export interface LiveSubagent {
   readonly toolCallId: string;
@@ -16,22 +26,21 @@ interface LiveSubagentEntry extends LiveSubagent {
 
 const liveSubagents = new Map<string, LiveSubagentEntry>();
 
-const subagentBySession = new Map<string, string>();
-
-export function registerSubagentSession(sessionId: string, toolCallId: string): void {
-  subagentBySession.set(sessionId, toolCallId);
-}
-
-export function unregisterSubagentSession(sessionId: string): void {
-  subagentBySession.delete(sessionId);
+// The live registry is the only record of which sessions belong to sub-agents;
+// concurrency is capped at three, so a scan beats keeping a second map in sync.
+function liveEntryForSession(sessionId: string): LiveSubagentEntry | undefined {
+  for (const entry of liveSubagents.values()) {
+    if (entry.session?.sessionId === sessionId) return entry;
+  }
+  return undefined;
 }
 
 export function isSubagentSession(sessionId: string): boolean {
-  return subagentBySession.has(sessionId);
+  return liveEntryForSession(sessionId) !== undefined;
 }
 
 export function getSubagentSession(sessionId: string): string | undefined {
-  return subagentBySession.get(sessionId);
+  return liveEntryForSession(sessionId)?.toolCallId;
 }
 
 type SessionsListener = (toolCallIds: readonly string[]) => void;
@@ -77,7 +86,6 @@ function disposeEntry(entry: LiveSubagentEntry): void {
   // Settle a still-pending `ready` so anyone waiting on a sub-agent that was
   // torn down mid-start does not hang.
   entry.attach(null);
-  if (entry.session) unregisterSubagentSession(entry.session.sessionId);
   try {
     entry.session?.dispose();
   } catch (err) {
@@ -91,6 +99,28 @@ export function unregisterLiveSubagent(toolCallId: string): void {
   liveSubagents.delete(toolCallId);
   disposeEntry(entry);
   notifySessionsChanged();
+}
+
+// Sub-agents are in-memory, so their spend never reaches the persisted
+// session file. The parent's live header stats are the only place it can show
+// up, so each records here keyed by parent session and is folded into the
+// next `agent_settled` payload, then cleared.
+const childUsageBySession = new Map<string, SubagentUsage>();
+
+export function recordSubagentUsage(sessionId: string, usage: SubagentUsage): void {
+  const previous = childUsageBySession.get(sessionId) ?? { turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 };
+  childUsageBySession.set(sessionId, {
+    turns: previous.turns + usage.turns,
+    tokensIn: previous.tokensIn + usage.tokensIn,
+    tokensOut: previous.tokensOut + usage.tokensOut,
+    cost: previous.cost + usage.cost,
+  });
+}
+
+export function takeSubagentUsage(sessionId: string): SubagentUsage {
+  const usage = childUsageBySession.get(sessionId) ?? { turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 };
+  childUsageBySession.delete(sessionId);
+  return usage;
 }
 
 export function releaseLiveSubagents(): void {

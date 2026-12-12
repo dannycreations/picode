@@ -66,9 +66,9 @@ export const SettingControl: FC<SettingControlProps> = ({ settingKey, draftSetti
           formatValue={showUnlimited ? () => '∞' : undefined}
           min={spec.minimum}
           max={spec.maximum}
-          step={spec.step}
-          unit={spec.unit}
-          scale={spec.scale}
+          step={'slider' in field ? field.slider?.step : undefined}
+          unit={'slider' in field ? field.slider?.unit : undefined}
+          scale={'slider' in field ? field.slider?.scale : undefined}
           onChange={(next) => onChange(settingKey, next)}
         >
           {renderChildren()}

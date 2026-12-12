@@ -51,6 +51,15 @@ function trackCapture(capture: Promise<void>): void {
   void capture.finally(() => pendingCaptures.delete(capture));
 }
 
+function capture(direction: 'request' | 'response', head: unknown, source: Request | Response): void {
+  enqueue(formatEntry(direction, head));
+  trackCapture(
+    captureBody(source).then((body) => {
+      if (body !== null) enqueue(formatEntry(direction, { url: source.url, body }));
+    }),
+  );
+}
+
 async function interceptedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let request: Request;
   try {
@@ -60,35 +69,27 @@ async function interceptedFetch(input: RequestInfo | URL, init?: RequestInit): P
     return nativeFetch(input, init);
   }
 
-  enqueue(
-    formatEntry('request', {
+  capture(
+    'request',
+    {
       method: request.method,
       url: request.url,
       headers: redactHeaders(request.headers),
-    }),
-  );
-
-  trackCapture(
-    captureBody(request).then((body) => {
-      if (body !== null) enqueue(formatEntry('request', { url: request.url, body }));
-    }),
+    },
+    request,
   );
 
   const response = await nativeFetch(request);
 
-  enqueue(
-    formatEntry('response', {
+  capture(
+    'response',
+    {
       url: response.url,
       status: response.status,
       statusText: response.statusText,
       headers: redactHeaders(response.headers),
-    }),
-  );
-
-  trackCapture(
-    captureBody(response).then((body) => {
-      if (body !== null) enqueue(formatEntry('response', { url: response.url, body }));
-    }),
+    },
+    response,
   );
 
   return response;

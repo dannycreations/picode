@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { containsIgnoreCase } from '@pi-code/shared/utilities/common';
 
@@ -21,9 +21,20 @@ export interface UseHistoryFilterReturn {
 }
 
 export const useHistoryFilter = (history: HistoryItem[], itemsPerPage: number): UseHistoryFilterReturn => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('newest');
+  const [searchQuery, setSearchQueryState] = useState('');
+  const [sortBy, setSortByState] = useState<SortOption>('newest');
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Changing the query or sort restarts pagination in the setter itself, so
+  // no effect has to chase the state after the fact.
+  const setSearchQuery = useCallback<Dispatch<SetStateAction<string>>>((action) => {
+    setSearchQueryState(action);
+    setCurrentPage(1);
+  }, []);
+  const setSortBy = useCallback<Dispatch<SetStateAction<SortOption>>>((action) => {
+    setSortByState(action);
+    setCurrentPage(1);
+  }, []);
 
   // Filter and sort items
   const filteredHistory = useMemo(() => {
@@ -43,19 +54,11 @@ export const useHistoryFilter = (history: HistoryItem[], itemsPerPage: number): 
     return result;
   }, [history, searchQuery, sortBy]);
 
-  // Reset to the first page when the query or sort order changes.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, sortBy]);
-
-  // Pagination bounds logic
   const totalPages = Math.max(1, Math.ceil(filteredHistory.length / itemsPerPage));
 
-  // After deletion shrinks the list, keep the current page within range so a
-  // now-empty page does not replace a populated one.
-  useEffect(() => {
-    setCurrentPage((prev) => Math.min(prev, totalPages));
-  }, [totalPages]);
+  // After deletion shrinks the list, the stored page can point past the end;
+  // clamp it at derivation so a now-empty page never replaces a populated one.
+  const effectivePage = Math.min(currentPage, totalPages);
 
   // Clears every list state at once, for when the view is left entirely
   // rather than merely filtered or re-sorted.
@@ -66,16 +69,16 @@ export const useHistoryFilter = (history: HistoryItem[], itemsPerPage: number): 
   }, []);
 
   const paginatedItems = useMemo(() => {
-    const startIndex = (currentPage - 1) * itemsPerPage;
+    const startIndex = (effectivePage - 1) * itemsPerPage;
     return filteredHistory.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredHistory, currentPage, itemsPerPage]);
+  }, [filteredHistory, effectivePage, itemsPerPage]);
 
   return {
     searchQuery,
     setSearchQuery,
     sortBy,
     setSortBy,
-    currentPage,
+    currentPage: effectivePage,
     setCurrentPage,
     totalPages,
     filteredHistory,

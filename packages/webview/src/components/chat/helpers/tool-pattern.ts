@@ -1,6 +1,6 @@
 import { parseCommand } from '@pi-code/shared/utilities/command';
 import { normalizeSeparators } from '@pi-code/shared/utilities/common';
-import { getToolCommand, getToolFilePaths } from '@pi-code/shared/utilities/tool';
+import { buildToolSections, getToolCommand, getToolFilePaths } from '@pi-code/shared/utilities/tool';
 
 import type { AppSettings, SettingKey } from '@pi-code/shared/core/settings';
 import type { ToolChatMessage } from '@pi-code/shared/core/types';
@@ -64,11 +64,15 @@ export function extractPathPatterns(filePath: string): readonly string[] {
 }
 
 export function getToolPatternConfig(message: ToolChatMessage, settings: AppSettings | null): ToolPatternConfig | null {
+  // Loaded transcripts arrive without sections; derive them here as the
+  // render paths do instead of expecting the extension to prefill them.
+  const sections = message.toolSections ?? buildToolSections(message);
+
   if (message.toolName === 'execute_command') {
     const commands: string[] = [];
     const command = getToolCommand(message);
     if (command) commands.push(command);
-    for (const section of message.toolSections ?? []) {
+    for (const section of sections) {
       if (section.title) commands.push(section.title);
     }
     const patterns = collectUnique(commands.map((command) => extractCommandPatterns(command)));
@@ -87,7 +91,7 @@ export function getToolPatternConfig(message: ToolChatMessage, settings: AppSett
   if (!keys) return null;
 
   const paths = [...getToolFilePaths(message)];
-  for (const section of message.toolSections ?? []) {
+  for (const section of sections) {
     if (section.openPath) paths.push(section.openPath);
   }
 

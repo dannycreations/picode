@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { formatThrownValue } from '@earendil-works/pi-ai';
@@ -51,14 +50,6 @@ function resolveBashShell(): { shell: string; args: string[] } | null {
     return getShellConfig();
   } catch {
     return null;
-  }
-}
-
-async function isDirExist(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory();
-  } catch {
-    return false;
   }
 }
 
@@ -120,13 +111,9 @@ export const executeCommandTool = defineTool({
     const effectiveTimeout = Math.min(params.timeout ?? DEFAULT_TIMEOUT_MS, readAppSettings().maxCommandTimeoutMs);
 
     const executeCommand = async (res: (result: ExecuteCommandReturn) => void): Promise<void> => {
-      let resolvedCwd = ctx.cwd;
-      if (typeof params.cwd === 'string' && params.cwd.trim() !== '') {
-        resolvedCwd = resolvePath(params.cwd, ctx.cwd);
-        if (!(await isDirExist(resolvedCwd))) {
-          resolvedCwd = ctx.cwd;
-        }
-      }
+      // A cwd that does not exist fails at spawn instead of silently running
+      // the command in the workspace root.
+      const resolvedCwd = typeof params.cwd === 'string' && params.cwd.trim() !== '' ? resolvePath(params.cwd, ctx.cwd) : ctx.cwd;
 
       const output: string[] = [];
       let outputStart = 0;

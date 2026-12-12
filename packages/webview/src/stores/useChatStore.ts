@@ -106,12 +106,6 @@ function patchTask(state: ChatState, scope: TaskScope, patch: (task: ActiveTaskS
   return patchScope(state, scope, { task: patch });
 }
 
-// Approval and start events create or refresh one tool row, settling any turns
-// still marked running before it.
-function applyToolUpsert(task: ActiveTaskState, id: string, patch: Partial<ToolChatMessage>): ActiveTaskState {
-  return { ...task, messages: upsertToolRow(task.messages, id, patch) };
-}
-
 interface ChatState {
   readonly activeTask: ActiveTaskState | null;
   readonly subagent: SubagentView | null;
@@ -141,18 +135,9 @@ interface ChatState {
   readonly getHistory: (scope: HistoryScope) => void;
   readonly deleteSessions: (paths: string[]) => void;
   readonly applyMessage: (msg: ExtensionToWebviewMessage) => void;
-  readonly setActiveTask: (value: ActiveTaskState | null | ((prev: ActiveTaskState | null) => ActiveTaskState | null)) => void;
-  readonly setSubagent: (value: SubagentView | null) => void;
   readonly respondToApproval: (msgId: string, approved: boolean) => void;
-  readonly setIsRunning: (value: boolean) => void;
-  readonly setView: (view: ChatState['view']) => void;
-  readonly setInputValue: (value: string) => void;
-  readonly setInputAttachments: (value: Attachment[] | ((prev: Attachment[]) => Attachment[])) => void;
-  readonly clearCommitResults: () => void;
   readonly appendToInput: (text: string) => void;
-  readonly setScope: (scope: HistoryScope) => void;
   readonly selectWorkspace: (path: string) => void;
-  readonly openSubagentSession: (toolCallId: string) => void;
   readonly closeSubagentSession: () => void;
 }
 
@@ -298,9 +283,11 @@ export const useChatStore = create<ChatState>((set, get) => {
         // task that waits on it, so it is shown in both. Leaving the sub-agent
         // session must never take the only copy of a call the user has to
         // answer with.
-        const inTask = patchTask(state, 'main', (task) => applyToolUpsert(task, id, patch));
+        const inTask = patchTask(state, 'main', (task) => ({ ...task, messages: upsertToolRow(task.messages, id, patch) }));
         const inSubagent =
-          toolCallId && toolCallId === state.subagent?.toolCallId ? patchTask(state, 'subagent', (task) => applyToolUpsert(task, id, patch)) : {};
+          toolCallId && toolCallId === state.subagent?.toolCallId
+            ? patchTask(state, 'subagent', (task) => ({ ...task, messages: upsertToolRow(task.messages, id, patch) }))
+            : {};
         return { ...inTask, ...inSubagent };
       });
     },
@@ -315,7 +302,7 @@ export const useChatStore = create<ChatState>((set, get) => {
             // their own.
             ignoreUnknownSubagent(task.messages, subagent, id)
               ? task
-              : applyToolUpsert(task, id, { text: tool_name, toolName: tool_name, toolArgs, toolStatus: 'running' }),
+              : { ...task, messages: upsertToolRow(task.messages, id, { text: tool_name, toolName: tool_name, toolArgs, toolStatus: 'running' }) },
         }),
       );
     },
@@ -430,7 +417,9 @@ export const useChatStore = create<ChatState>((set, get) => {
         settings,
         commands,
         selectedModel: toSelection(selectedModel),
-        selectedThinkingLevel: default_thinking_level ?? null,
+        // Clamp once on the way in so the stored level is always one the
+        // selected model supports; readers then use the raw value directly.
+        selectedThinkingLevel: resolveThinkingLevel(findModel(models, selectedModel)?.thinkingLevels ?? [], default_thinking_level ?? null),
       });
       fetchedScopes = new Set<HistoryScope>(['current']);
       latestEpoch = scopedRecord(() => 0);
@@ -542,7 +531,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     setSelectedModel: (model) => {
       const { selectedThinkingLevel } = get();
       const level = resolveThinkingLevel(model.thinkingLevels ?? [], selectedThinkingLevel);
-      const selection: ModelSelection = { id: model.id, provider: model.provider };
+      const selection = toSelection(model);
       set({ selectedModel: selection, selectedThinkingLevel: level });
       get().send({ type: 'set_model', model: selection, thinkingLevel: level ?? undefined });
     },
@@ -577,13 +566,6 @@ export const useChatStore = create<ChatState>((set, get) => {
       (messageHandlers[msg.type] as ExtensionMessageHandler<typeof msg.type>)(msg, 'main');
     },
 
-    setActiveTask: (value) =>
-      set((state) => ({
-        activeTask: typeof value === 'function' ? (value as (prev: ActiveTaskState | null) => ActiveTaskState | null)(state.activeTask) : value,
-      })),
-
-    setSubagent: (value) => set({ subagent: value }),
-
     // The approval row lives in the task and, while its sub-agent is open, in
     // the sub-agent session too. Answering it settles both copies.
     respondToApproval: (msgId, approved) => {
@@ -598,19 +580,10 @@ export const useChatStore = create<ChatState>((set, get) => {
               messages: resolveApproval(task.messages, msgId, approved),
             }))
           : {};
-        return { ...inTask, ...inSubagent };
+        // Answering an approval resumes work, so the task is running again.
+        return { ...inTask, ...inSubagent, isRunning: true };
       });
     },
-
-    setIsRunning: (value) => set({ isRunning: value }),
-
-    setView: (value) => set({ view: value }),
-
-    setInputValue: (value) => set({ inputValue: value }),
-
-    setInputAttachments: (value) => set((state) => ({ inputAttachments: typeof value === 'function' ? value(state.inputAttachments) : value })),
-
-    clearCommitResults: () => set({ commitResults: null }),
 
     appendToInput: (text) => {
       const textarea = composerTextarea?.current;
@@ -628,8 +601,6 @@ export const useChatStore = create<ChatState>((set, get) => {
         textarea.setSelectionRange(start + text.length, start + text.length);
       }, 0);
     },
-
-    setScope: (scope) => set({ scope }),
 
     // Switching folders invalidates everything scoped to the old cwd: cached
     // history lists and file-search results. The re-init refetches models,
@@ -649,24 +620,12 @@ export const useChatStore = create<ChatState>((set, get) => {
       get().send({ type: 'init' });
     },
 
-    openSubagentSession: (toolCallId) => {
-      get().send({ type: 'open_subagent_session', tool_call_id: toolCallId });
-    },
-
     closeSubagentSession: () => {
       get().send({ type: 'close_subagent_session' });
       set({ subagent: null, view: 'chat' });
     },
   };
 });
-
-// The level shown to the user, clamped to what the selected model supports.
-// The stored value is the raw preference, so a catalog refresh never has to
-// write back to the store to keep the display valid.
-export const selectThinkingLevel = (state: ChatState): ModelThinkingLevel | null => {
-  const levels = findModel(state.models, state.selectedModel)?.thinkingLevels ?? [];
-  return resolveThinkingLevel(levels, state.selectedThinkingLevel);
-};
 
 if (typeof window !== 'undefined') {
   window.addEventListener('message', (event: MessageEvent) => {

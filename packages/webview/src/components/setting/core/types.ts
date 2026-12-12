@@ -20,7 +20,21 @@ interface SettingListField extends SettingFieldBase {
   readonly placeholder: string;
 }
 
-type SettingField<K extends SettingKey> = SettingSpecOf<K>['type'] extends 'string[]' ? SettingListField : SettingFieldBase;
+interface SliderMeta {
+  readonly step?: number;
+  readonly unit?: string;
+  readonly scale?: number;
+}
+
+interface NumberField extends SettingFieldBase {
+  readonly slider?: SliderMeta;
+}
+
+type SettingField<K extends SettingKey> = SettingSpecOf<K>['type'] extends 'string[]'
+  ? SettingListField
+  : SettingSpecOf<K>['type'] extends 'number'
+    ? NumberField
+    : SettingFieldBase;
 
 export type SettingFieldRegistry = {
   readonly [K in SettingKey]: SettingField<K>;

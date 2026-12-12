@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getMessageSearchText } from '@pi-code/webview/components/chat/helpers/search';
+import { getMessageSearchText, resolveActiveMatch } from '@pi-code/webview/components/chat/helpers/search';
 
 import type { ChatMessage } from '@pi-code/shared/core/types';
 
@@ -25,5 +25,23 @@ describe('getMessageSearchText', () => {
     );
     expect(text).toContain('Pick one');
     expect(text).toContain('answer');
+  });
+});
+
+describe('resolveActiveMatch', () => {
+  it('keeps a stored selection made for the current query', () => {
+    expect(resolveActiveMatch({ query: 'leak', index: 2 }, 'leak', 5)).toBe(2);
+  });
+
+  it('restarts at the first match for a new query', () => {
+    expect(resolveActiveMatch({ query: 'leak', index: 2 }, 'other', 5)).toBe(0);
+  });
+
+  it('restarts when the transcript shrank past the stored index', () => {
+    expect(resolveActiveMatch({ query: 'leak', index: 4 }, 'leak', 2)).toBe(0);
+  });
+
+  it('reports no active match when nothing matches', () => {
+    expect(resolveActiveMatch({ query: 'leak', index: 0 }, 'leak', 0)).toBe(-1);
   });
 });

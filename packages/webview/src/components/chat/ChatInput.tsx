@@ -1,6 +1,6 @@
 import { cn } from 'cn';
 import { Paperclip, Send } from 'lucide-react';
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 
 import { logger } from '@pi-code/shared/core/logger';
@@ -56,11 +56,13 @@ const AttachmentsPreview: FC<{
 export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, textareaRef, supportsImages }: ChatInputProps) => {
   const [isFocused, setIsFocused] = useState(false);
   const inputValue = useChatStore((state) => state.inputValue);
-  const setInputValue = useChatStore((state) => state.setInputValue);
+  // Stable identity: the suggestion hooks memoize their selection callbacks on it.
+  const setInputValue = useCallback((value: string) => {
+    useChatStore.setState({ inputValue: value });
+  }, []);
   const appendToInput = useChatStore((state) => state.appendToInput);
   const commands = useChatStore((state) => state.commands);
   const selectedAttachments = useChatStore((state) => state.inputAttachments);
-  const setSelectedAttachments = useChatStore((state) => state.setInputAttachments);
   const settings = useChatStore((state) => state.settings);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const matchRef = useRef<HTMLDivElement>(null);
@@ -81,11 +83,11 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
     // Writing to the store wakes every subscriber, so skip the write when
     // there is no image to drop.
     if (!selectedAttachments.some((attachment) => attachment.kind === 'image')) return;
-    setSelectedAttachments((prev) => prev.filter((attachment) => attachment.kind !== 'image'));
-  }, [supportsImages, selectedAttachments, setSelectedAttachments]);
+    useChatStore.setState((state) => ({ inputAttachments: state.inputAttachments.filter((attachment) => attachment.kind !== 'image') }));
+  }, [supportsImages, selectedAttachments]);
 
   const pushAttachment = (attachment: Attachment): void => {
-    setSelectedAttachments((prev) => [...prev, attachment]);
+    useChatStore.setState((state) => ({ inputAttachments: [...state.inputAttachments, attachment] }));
   };
 
   const attachImage = async (file: File): Promise<void> => {
@@ -114,7 +116,7 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
     if (canSend && !sendingDisabled) {
       onSend(inputValue, selectedAttachments);
       setInputValue('');
-      setSelectedAttachments([]);
+      useChatStore.setState({ inputAttachments: [] });
     }
   };
 
@@ -195,7 +197,10 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
 
   return (
     <div className="relative flex flex-col px-3.5 pt-2 pb-1 outline-none w-full box-border bg-vscode-sideBar-background shrink-0">
-      <AttachmentsPreview attachments={selectedAttachments} onRemove={(idx) => setSelectedAttachments((prev) => prev.filter((_, i) => i !== idx))} />
+      <AttachmentsPreview
+        attachments={selectedAttachments}
+        onRemove={(idx) => useChatStore.setState((state) => ({ inputAttachments: state.inputAttachments.filter((_, i) => i !== idx) }))}
+      />
 
       <div
         className={cn(

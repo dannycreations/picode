@@ -1,5 +1,5 @@
 import { readAppSettings } from '@pi-code/extension/core/settings';
-import { recordApprovalDuration, requestApproval } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
+import { requestApproval } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
 import { getSubagentSession } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import {
   applyYoloDecision,
@@ -100,12 +100,7 @@ export function createPolicyExtension(): InlineExtension {
         }
 
         const parentToolCallId = getSubagentSession(ctx.sessionManager.getSessionId());
-        const approvalStart = Date.now();
         const approved = await requestApproval(toolName, event.toolCallId, event.input, parentToolCallId);
-        const approvalDuration = Date.now() - approvalStart;
-        if (event.toolCallId) {
-          recordApprovalDuration(event.toolCallId, approvalDuration);
-        }
         return approved ? ALLOW : { block: true, reason: 'Action denied by user.' };
       });
     },

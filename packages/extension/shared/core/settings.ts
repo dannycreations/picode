@@ -13,9 +13,6 @@ interface NumberSetting extends SettingBase {
   readonly default: number;
   readonly minimum: number;
   readonly maximum: number;
-  readonly step?: number;
-  readonly unit?: string;
-  readonly scale?: number;
 }
 
 interface StringSetting extends SettingBase {
@@ -160,7 +157,6 @@ const SETTINGS_SCHEMA = {
     default: 80,
     minimum: 10,
     maximum: 100,
-    unit: '%',
     description: 'How full the conversation has to be before it is shortened.',
   },
   maxOpenTabsContext: {
@@ -194,7 +190,6 @@ const SETTINGS_SCHEMA = {
     default: 2000,
     minimum: 100,
     maximum: 10000,
-    step: 100,
     description: 'How many lines of one result the agent gets before the rest is cut off.',
   },
   maxToolOutputSizeKb: {
@@ -202,8 +197,6 @@ const SETTINGS_SCHEMA = {
     default: 50,
     minimum: 5,
     maximum: 500,
-    step: 5,
-    unit: 'KB',
     description: 'How large one result can be before the agent gets it cut off.',
   },
 
@@ -239,9 +232,6 @@ const SETTINGS_SCHEMA = {
     default: 1_800_000,
     minimum: 60_000,
     maximum: 3_600_000,
-    step: 60_000,
-    unit: 'min',
-    scale: 60_000,
     description: 'How long one command may run before the agent stops it.',
   },
   retryOnError: {
@@ -256,7 +246,6 @@ const SETTINGS_SCHEMA = {
     default: 2000,
     minimum: 100,
     maximum: 100000,
-    step: 100,
     description: 'Text longer than this is sent as a file instead of pasted into the chat box.',
   },
 } as const satisfies Record<string, SettingSpec>;

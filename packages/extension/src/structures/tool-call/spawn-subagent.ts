@@ -3,15 +3,16 @@ import { defineTool } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { readOutputLimits } from '@pi-code/extension/core/settings';
-import { registerLiveSubagent } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { recordSubagentUsage, registerLiveSubagent, SPAWN_SUBAGENT_TOOL_NAME } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { createToolAbort } from '@pi-code/extension/structures/agent-runtime/brokers/tool-call';
-import { recordSubagentUsage, SPAWN_SUBAGENT_TOOL_NAME, spawnSubagent } from '@pi-code/extension/structures/agent-runtime/subagent';
+import { spawnSubagent } from '@pi-code/extension/structures/agent-runtime/subagent';
 import { toolError, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
 import { renderTruncatedText, spillToTempLog, truncateOutput } from '@pi-code/extension/utilities/truncate';
 import { formatCost, standardizePath } from '@pi-code/shared/utilities/common';
 
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
-import type { SubagentOutcome, SubagentUsage } from '@pi-code/extension/structures/agent-runtime/subagent';
+import type { SubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import type { SubagentOutcome } from '@pi-code/extension/structures/agent-runtime/subagent';
 
 interface SubagentDetails {
   readonly steps?: string;

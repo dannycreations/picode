@@ -10,7 +10,7 @@ import { ChatBody } from '@pi-code/webview/components/chat/ChatBody';
 import { ChatFooter } from '@pi-code/webview/components/chat/ChatFooter';
 import { ChatHeader, ChatSearchBar } from '@pi-code/webview/components/chat/ChatHeader';
 import { ChatInput } from '@pi-code/webview/components/chat/ChatInput';
-import { getMessageSearchText } from '@pi-code/webview/components/chat/helpers/search';
+import { getMessageSearchText, resolveActiveMatch } from '@pi-code/webview/components/chat/helpers/search';
 import { useChatActions } from '@pi-code/webview/components/chat/hooks/useChatActions';
 import { WorkspacePicker } from '@pi-code/webview/components/chat/WorkspacePicker';
 import { HistoryPreview } from '@pi-code/webview/components/history/HistoryPreview';
@@ -24,7 +24,7 @@ import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { buildChatRenderModel } from '@pi-code/webview/helpers/messages';
 import { findPendingQuestion } from '@pi-code/webview/helpers/questions';
 import { useAutoScroll } from '@pi-code/webview/hooks/useAutoScroll';
-import { selectThinkingLevel, setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
+import { setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { FC } from 'react';
 import type { HistoryItem } from '@pi-code/shared/core/protocol';
@@ -52,17 +52,12 @@ export const ChatView: FC = () => {
   const settings = useChatStore((state) => state.settings);
   const commands = useChatStore((state) => state.commands);
   const selectedModel = useChatStore((state) => state.selectedModel);
-  const selectedThinkingLevel = useChatStore(selectThinkingLevel);
-  const setSelectedModel = useChatStore((state) => state.setSelectedModel);
-  const setSelectedThinkingLevel = useChatStore((state) => state.setSelectedThinkingLevel);
   const compact = useChatStore((state) => state.compact);
   const closeSubagentSession = useChatStore((state) => state.closeSubagentSession);
   const selectedModelItem = findModel(models, selectedModel);
-  const thinkingLevels = selectedModelItem?.thinkingLevels ?? [];
   const supportsImages = selectedModelItem?.supportsImages ?? false;
   const selectedModelContextWindow = resolveContextLimit(selectedModelItem?.contextWindow);
   const view = useChatStore((state) => state.view);
-  const setView = useChatStore((state) => state.setView);
   const appendToInput = useChatStore((state) => state.appendToInput);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
@@ -72,7 +67,6 @@ export const ChatView: FC = () => {
 
   const scope = useChatStore((state) => state.scope);
   const pastTasks = useChatStore((state) => state.historyByScope[state.scope]);
-  const setScope = useChatStore((state) => state.setScope);
   const deleteSessions = useChatStore((state) => state.deleteSessions);
 
   // Fetch the active scope's history the first time the history view opens.
@@ -140,9 +134,9 @@ export const ChatView: FC = () => {
   const returnToHistoryIfNeeded = useCallback(() => {
     if (taskFromHistoryRef.current) {
       taskFromHistoryRef.current = false;
-      setView('history');
+      useChatStore.setState({ view: 'history' });
     }
-  }, [setView]);
+  }, []);
 
   const handleCloseTaskReturn = useCallback(() => {
     handleCloseTask();
@@ -158,20 +152,15 @@ export const ChatView: FC = () => {
     resetHistoryFilter();
     setIsHistorySelectionMode(false);
     setHistorySelectedPaths([]);
-    setScope('current');
-    setView('chat');
+    useChatStore.setState({ scope: 'current', view: 'chat' });
     taskFromHistoryRef.current = false;
-  }, [resetHistoryFilter, setIsHistorySelectionMode, setHistorySelectedPaths, setScope, setView]);
+  }, [resetHistoryFilter, setIsHistorySelectionMode, setHistorySelectedPaths]);
 
   // Closing settings returns to the history list when it was opened from there
   // (state preserved); otherwise it returns to the chat.
   const handleSettingsDone = useCallback(() => {
-    if (useChatStore.getState().openedSettingsFromHistory) {
-      setView('history');
-    } else {
-      setView('chat');
-    }
-  }, [setView]);
+    useChatStore.setState({ view: useChatStore.getState().openedSettingsFromHistory ? 'history' : 'chat' });
+  }, []);
 
   const taskMessages = displayedTask?.messages;
   const renderModel = useMemo(() => buildChatRenderModel(taskMessages ?? []), [taskMessages]);
@@ -182,37 +171,24 @@ export const ChatView: FC = () => {
   // between them, and tell each renderer which occurrence to emphasize.
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeMatch, setActiveMatch] = useState(-1);
+  // The match the user navigated to, tagged with the query it belongs to. The
+  // effective match is derived from it below, so matches streaming in (or a
+  // shrinking transcript) never need an effect to resync navigation state.
+  const [matchSelection, setMatchSelection] = useState({ query: '', index: -1 });
 
-  const matchCounts = useMemo(
-    () => (searchQuery ? renderItems.map((message) => countOccurrences(getMessageSearchText(message), searchQuery)) : []),
-    [renderItems, searchQuery],
-  );
-  const totalMatches = useMemo(() => matchCounts.reduce((sum, count) => sum + count, 0), [matchCounts]);
-  const globalOffsets = useMemo(() => {
+  const { matchCounts, totalMatches, globalOffsets } = useMemo(() => {
+    if (!searchQuery) return { matchCounts: [] as number[], totalMatches: 0, globalOffsets: [] as number[] };
+    const counts = renderItems.map((message) => countOccurrences(getMessageSearchText(message), searchQuery));
     const offsets: number[] = [];
-    let acc = 0;
-    for (const count of matchCounts) {
-      offsets.push(acc);
-      acc += count;
+    let total = 0;
+    for (const count of counts) {
+      offsets.push(total);
+      total += count;
     }
-    return offsets;
-  }, [matchCounts]);
+    return { matchCounts: counts, totalMatches: total, globalOffsets: offsets };
+  }, [renderItems, searchQuery]);
 
-  // A new query always restarts navigation at the first match.
-  useEffect(() => {
-    setActiveMatch(searchQuery ? (totalMatches > 0 ? 0 : -1) : -1);
-    // totalMatches is derived from searchQuery + renderItems; re-running only on
-    // the query keeps navigation stable when messages stream in during a search.
-  }, [searchQuery]);
-
-  // Matches that stream in after the query was typed would leave the counter
-  // reading "0/N" and make the first Next skip one, so adopt the first match.
-  // An index the shrinking transcript dropped comes back in range; anything
-  // still valid is left alone so navigation does not jump mid-stream.
-  useEffect(() => {
-    setActiveMatch((prev) => (prev >= 0 && prev < totalMatches ? prev : totalMatches > 0 ? 0 : -1));
-  }, [totalMatches]);
+  const activeMatch = resolveActiveMatch(matchSelection, searchQuery, totalMatches);
 
   // Per-row search context, built once per search state rather than inside the
   // virtualizer map. A fresh object literal per row would give every visible
@@ -267,19 +243,20 @@ export const ChatView: FC = () => {
 
   const goToMatch = useCallback(
     (direction: 1 | -1) => {
-      setActiveMatch((prev) => {
-        if (totalMatches === 0) return -1;
-        const base = prev < 0 ? 0 : prev;
-        return (base + direction + totalMatches) % totalMatches;
-      });
+      if (totalMatches === 0) {
+        setMatchSelection({ query: searchQuery, index: -1 });
+        return;
+      }
+      const base = activeMatch < 0 ? 0 : activeMatch;
+      setMatchSelection({ query: searchQuery, index: (base + direction + totalMatches) % totalMatches });
     },
-    [totalMatches],
+    [activeMatch, searchQuery, totalMatches],
   );
 
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     setSearchQuery('');
-    setActiveMatch(-1);
+    setMatchSelection({ query: '', index: -1 });
   }, []);
 
   // The virtualizer keys its measurements on the identity of these two
@@ -431,7 +408,7 @@ export const ChatView: FC = () => {
           onDone={handleHistoryDone}
           onDeleteTasks={deleteSessions}
           scope={scope}
-          setScope={setScope}
+          setScope={(scope) => useChatStore.setState({ scope })}
           onViewRaw={viewRaw}
           onExport={exportSession}
           isSelectionMode={isHistorySelectionMode}
@@ -563,7 +540,7 @@ export const ChatView: FC = () => {
                 <HistoryPreview
                   history={pastTasks}
                   onSelectTask={loadSession}
-                  onViewAllHistory={() => setView('history')}
+                  onViewAllHistory={() => useChatStore.setState({ view: 'history' })}
                   onDeleteTask={(path) => deleteSessions([path])}
                 />
               )}
@@ -609,16 +586,7 @@ export const ChatView: FC = () => {
       )}
 
       {/* Footer */}
-      {!isComposerHidden && (
-        <ChatFooter
-          currentModel={selectedModel}
-          onChangeModel={setSelectedModel}
-          models={models}
-          thinkingLevels={thinkingLevels}
-          currentThinkingLevel={selectedThinkingLevel}
-          onChangeThinkingLevel={setSelectedThinkingLevel}
-        />
-      )}
+      {!isComposerHidden && <ChatFooter />}
 
       {/* Delete Modal */}
       <ConfirmDialog

@@ -211,7 +211,7 @@ export function settlePendingTurns(messages: ChatMessage[], patch: RequestSettle
             cost: patch.cost ?? message.cost,
             errorMessage: patch.error ?? message.errorMessage,
           }
-        : { ...message, toolStatus: 'completed' as const };
+        : completeRunningTurn(message);
   }
   return next ?? messages;
 }
@@ -384,23 +384,32 @@ export function patchToolRow(
   return next ?? messages;
 }
 
-export function deliverQueuedReplies(messages: ChatMessage[], delivered: ChatMessage[]): ChatMessage[] {
-  if (delivered.length === 0) return messages;
+interface ReconcileOptions {
+  // Only incoming rows that match a queued row are applied; other senders pass through.
+  readonly queuedOnly: boolean;
+  // Queued rows with no incoming twin are dropped instead of kept.
+  readonly dropMissingQueued: boolean;
+  // Merge the incoming row over the existing one instead of replacing it wholesale.
+  readonly merge: boolean;
+}
 
-  // A delivered reply reuses the id of the queued message it replaces, so the
-  // queued variant must be swapped for the user variant instead of skipped as
-  // a duplicate. Messages without a queued twin are appended.
-  const deliveredById = new Map<string, ChatMessage>();
-  for (const message of delivered) deliveredById.set(message.id, message);
+// Reconciles a transcript with an incoming set of rows by id: matched rows are
+// replaced (or merged) in place, unmatched incoming rows append at the end.
+function reconcileById(messages: ChatMessage[], incoming: readonly ChatMessage[], options: ReconcileOptions): ChatMessage[] {
+  const incomingById = new Map<string, ChatMessage>();
+  for (const message of incoming) incomingById.set(message.id, message);
 
   const seen = new Set<string>();
   const result: ChatMessage[] = [];
   for (const message of messages) {
+    const replacement = !options.queuedOnly || message.sender === 'queue' ? incomingById.get(message.id) : undefined;
+    if (options.dropMissingQueued && message.sender === 'queue' && !replacement) continue;
+
     seen.add(message.id);
-    result.push(deliveredById.get(message.id) ?? message);
+    result.push(replacement ? (options.merge ? { ...message, ...replacement } : replacement) : message);
   }
 
-  for (const message of delivered) {
+  for (const message of incoming) {
     if (seen.has(message.id)) continue;
     seen.add(message.id);
     result.push(message);
@@ -409,31 +418,20 @@ export function deliverQueuedReplies(messages: ChatMessage[], delivered: ChatMes
   return result;
 }
 
+export function deliverQueuedReplies(messages: ChatMessage[], delivered: ChatMessage[]): ChatMessage[] {
+  if (delivered.length === 0) return messages;
+
+  // A delivered reply reuses the id of the queued message it replaces, so the
+  // queued variant must be swapped for the user variant instead of skipped as
+  // a duplicate. Messages without a queued twin are appended.
+  return reconcileById(messages, delivered, { queuedOnly: false, dropMissingQueued: false, merge: false });
+}
+
 export function patchReplyQueue(messages: ChatMessage[], queue: readonly ChatMessage[]): ChatMessage[] {
-  const queueById = new Map<string, ChatMessage>();
-  for (const message of queue) queueById.set(message.id, message);
-
-  const seen = new Set<string>();
-  const result: ChatMessage[] = [];
-  for (const message of messages) {
-    // Update existing queued replies in place so their position stays fixed
-    // even if non-queue messages were added after them in the transcript.
-    const queued = message.sender === 'queue' ? queueById.get(message.id) : undefined;
-    // Drop queue entries that disappeared from the backend queue.
-    if (message.sender === 'queue' && !queued) continue;
-
-    seen.add(message.id);
-    result.push(queued ? { ...message, ...queued } : message);
-  }
-
-  // Append only genuinely new queue messages at the end.
-  for (const message of queue) {
-    if (seen.has(message.id)) continue;
-    seen.add(message.id);
-    result.push(message);
-  }
-
-  return result;
+  // Update existing queued replies in place so their position stays fixed
+  // even if non-queue messages were added after them in the transcript, and
+  // drop queue entries that disappeared from the backend queue.
+  return reconcileById(messages, queue, { queuedOnly: true, dropMissingQueued: true, merge: true });
 }
 
 function noticeKey(message: ChatMessage): string {
@@ -441,7 +439,7 @@ function noticeKey(message: ChatMessage): string {
   return errorNotice ?? message.text;
 }
 
-export function appendOnce(messages: ChatMessage[], message: ChatMessage, index: number = messages.length): ChatMessage[] {
+export function appendOnce(messages: ChatMessage[], message: ChatMessage, index: number): ChatMessage[] {
   for (let position = 0; position < messages.length; position++) {
     if (messages[position].id === message.id) return messages;
   }

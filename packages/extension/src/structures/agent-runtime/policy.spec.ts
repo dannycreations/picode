@@ -8,7 +8,6 @@ import type { AppSettings } from '@pi-code/shared/core/settings';
 const mocks = vi.hoisted(() => ({
   requestApproval: vi.fn(),
   getSubagentSession: vi.fn(),
-  recordApprovalDuration: vi.fn(),
 }));
 
 vi.mock('@pi-code/extension/core/settings', () => ({
@@ -18,7 +17,6 @@ vi.mock('@pi-code/extension/core/settings', () => ({
 vi.mock('@pi-code/extension/structures/agent-runtime/brokers/approval', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pi-code/extension/structures/agent-runtime/brokers/approval')>()),
   requestApproval: mocks.requestApproval,
-  recordApprovalDuration: mocks.recordApprovalDuration,
 }));
 
 vi.mock('@pi-code/extension/structures/agent-runtime/brokers/subagent', async (importOriginal) => ({
@@ -35,7 +33,6 @@ beforeEach(() => {
   activeSettings = DEFAULT_SETTINGS;
   mocks.requestApproval.mockReset();
   mocks.getSubagentSession.mockReset();
-  mocks.recordApprovalDuration.mockReset();
   mocks.requestApproval.mockResolvedValue(true);
 });
 
@@ -174,15 +171,11 @@ describe('createPolicyExtension tool_call gating', () => {
     expect(mocks.requestApproval).not.toHaveBeenCalled();
   });
 
-  it('records confirmation durations and honors the human answer', async () => {
+  it('honors the human answer', async () => {
     mocks.requestApproval.mockResolvedValue(true);
-    expect(await decide('execute_command', { command: './deploy.sh' }, { toolCallId: 'call-7' })).toEqual({ block: false });
-
+    expect(await decide('execute_command', { command: './deploy.sh' })).toEqual({ block: false });
     mocks.requestApproval.mockResolvedValue(false);
     expect(await decide('execute_command', { command: './wipe.sh' })).toEqual({ block: true, reason: 'Action denied by user.' });
-
-    expect(mocks.recordApprovalDuration).toHaveBeenCalledTimes(1);
-    expect(mocks.recordApprovalDuration).toHaveBeenCalledWith('call-7', expect.any(Number));
   });
 
   it('asks the human about tools the switch does not know, such as mcp', async () => {

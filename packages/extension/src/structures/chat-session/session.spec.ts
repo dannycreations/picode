@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { recordApprovalDuration } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
 import { convertSessionEntries, loadSessionTranscript, loadSubagentTranscript } from '@pi-code/extension/structures/chat-session/session';
 
 import type { AssistantMessage, ImageContent, ToolResultMessage, UserMessage } from '@earendil-works/pi-ai';
@@ -105,12 +104,9 @@ describe('convertSessionEntries tool rows across an errored turn', () => {
   });
 });
 
-describe('convertSessionEntries tool duration with approval pause', () => {
-  it('should subtract approval duration from tool call duration', () => {
+describe('convertSessionEntries tool duration', () => {
+  it('should use the wall-clock duration between call and result', () => {
     const toolCallId = 'tc-paused-1';
-
-    // Record that the approval took 5000 milliseconds (5 seconds)
-    recordApprovalDuration(toolCallId, 5000);
 
     const callTime = new Date('2026-08-16T08:00:00.000Z');
     const resultTime = new Date('2026-08-16T08:00:08.000Z'); // 8 seconds total wall time
@@ -135,10 +131,7 @@ describe('convertSessionEntries tool duration with approval pause', () => {
     const messages = convertSessionEntries(entries);
     const toolMsg = messages.find((m) => m.id === toolCallId);
 
-    // Total wall time: 8 seconds
-    // Approval duration: 5 seconds
-    // Net execution duration: 8 - 5 = 3 seconds
-    expect((toolMsg as ToolChatMessage | undefined)?.duration).toBe(3);
+    expect((toolMsg as ToolChatMessage | undefined)?.duration).toBe(8);
   });
 });
 
@@ -328,7 +321,6 @@ describe('loadSubagentTranscript', () => {
 
     const tool = messages.find((m) => m.sender === 'tool');
     expect(tool?.toolStatus).toBe('running');
-    expect(tool?.sender === 'tool' ? tool.toolSections?.[0]?.status : undefined).toBe('running');
   });
 
   it('shows a call whose result arrived as finished', () => {

@@ -21,31 +21,6 @@ export const updateTodoTool = defineTool({
   label: 'Update Todo List',
   description: 'Replace the project task checklist to track progress.',
   parameters: UpdateTodoSchema,
-  prepareArguments(args) {
-    const input = args as Type.Static<typeof UpdateTodoSchema>;
-    const todos = input?.todos;
-    if (!Array.isArray(todos)) return input;
-
-    const invalid = todos.reduce<string[]>((acc, todo) => {
-      if (typeof todo?.status === 'string' && !TODO_STATUSES.includes(todo.status)) {
-        acc.push(`"${todo.status}" at "${todo.content ?? '(unnamed)'}"`);
-      }
-      return acc;
-    }, []);
-
-    if (invalid.length > 0) {
-      throw new Error(
-        [
-          'Invalid todo statuses:',
-          ...invalid.map((item) => `  - ${item}`),
-          '',
-          `Allowed values: ${TODO_STATUSES.map((s) => `"${s}"`).join(', ')}.`,
-        ].join('\n'),
-      );
-    }
-
-    return input;
-  },
   async execute(_toolCallId, params, _signal, onUpdate, _ctx) {
     const result = toolResult('Todo list updated.', { todos: params.todos });
     onUpdate?.(result);

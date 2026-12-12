@@ -16,20 +16,6 @@ const approvals = createRequestRegistry<boolean>();
 
 let presenter: ApprovalPresenter | null = null;
 
-const approvalDurations = new Map<string, number>();
-
-export function getApprovalDuration(toolCallId: string): number | undefined {
-  return approvalDurations.get(toolCallId);
-}
-
-export function clearApprovalDuration(toolCallId: string): void {
-  approvalDurations.delete(toolCallId);
-}
-
-export function recordApprovalDuration(toolCallId: string, durationMs: number): void {
-  approvalDurations.set(toolCallId, durationMs);
-}
-
 export function setApprovalPresenter(next: ApprovalPresenter): () => void {
   presenter = next;
   return () => {
@@ -60,11 +46,9 @@ export function approveApproval(id: string): void {
 }
 
 export function denyApproval(id: string): void {
-  clearApprovalDuration(id);
   approvals.resolve(id, false);
 }
 
 export function cancelAllApprovals(): void {
-  approvalDurations.clear();
   approvals.cancelAll(false);
 }

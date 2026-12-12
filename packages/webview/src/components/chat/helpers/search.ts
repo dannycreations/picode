@@ -7,6 +7,20 @@ import { getQuestionView } from '@pi-code/webview/helpers/questions';
 import type { ChatMessage } from '@pi-code/shared/core/types';
 import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
 
+export interface MatchSelection {
+  readonly query: string;
+  readonly index: number;
+}
+
+// The stored selection only applies to the query it was made for. Anything
+// else (a new query, or a transcript that shrank past the stored index)
+// restarts navigation at the first match instead of needing an effect to
+// resync state when the totals change under streaming.
+export function resolveActiveMatch(selection: MatchSelection, query: string, totalMatches: number): number {
+  if (selection.query === query && selection.index >= 0 && selection.index < totalMatches) return selection.index;
+  return totalMatches > 0 ? 0 : -1;
+}
+
 export function getMessageSearchText(message: ChatMessage): string {
   switch (message.sender) {
     case 'assistant': {
