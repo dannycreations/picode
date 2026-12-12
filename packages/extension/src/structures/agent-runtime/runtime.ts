@@ -1,4 +1,4 @@
-import { readAppSettings } from '@pi-code/extension/core/settings';
+import { getSettingsManager, readAppSettings } from '@pi-code/extension/core/settings';
 import { cancelAllApprovals } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
 import { cancelAllQuestions } from '@pi-code/extension/structures/agent-runtime/brokers/question';
 import {
@@ -11,7 +11,6 @@ import { Messenger } from '@pi-code/extension/structures/agent-runtime/core/mess
 import { ReplyQueue } from '@pi-code/extension/structures/agent-runtime/core/reply-queue';
 import { createStats, mapEvent, toSubagentEvent } from '@pi-code/extension/structures/agent-runtime/event';
 import { appendHiddenMessage, appendUserTurn, textAttachmentBlocks } from '@pi-code/extension/structures/agent-runtime/helpers/agent-message';
-import { applyPersistedModelAndThinking } from '@pi-code/extension/structures/agent-runtime/helpers/model-selection';
 import { initSessionHooks } from '@pi-code/extension/structures/agent-runtime/hooks';
 import { createAgentResources, invalidateAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
 import { createSession } from '@pi-code/extension/structures/agent-runtime/session';
@@ -353,6 +352,36 @@ export class Runtime {
     return this.session?.sessionFile;
   }
 
+  // Honor whatever the footer shows rather than a transient selection: read
+  // the persisted model and thinking level and apply them to the session.
+  private async applyPersistedModelAndThinking(session: AgentSession): Promise<void> {
+    const manager = getSettingsManager(getWorkspaceCwd());
+
+    const provider = manager.getDefaultProvider();
+    const modelId = manager.getDefaultModel();
+    if (provider && modelId && (session.model?.id !== modelId || session.model?.provider !== provider)) {
+      const model = session.modelRuntime.getModel(provider, modelId);
+      if (model) {
+        try {
+          await session.setModel(model);
+        } catch (err) {
+          logger.warn(`Could not apply persisted model ${provider}/${modelId}:`, err);
+        }
+      } else {
+        logger.debug(`Persisted model ${provider}/${modelId} is not in the catalog yet; keeping ${session.model?.provider}/${session.model?.id}.`);
+      }
+    }
+
+    const level = manager.getDefaultThinkingLevel();
+    if (level && session.thinkingLevel !== level) {
+      try {
+        session.setThinkingLevel(level);
+      } catch (err) {
+        logger.warn(`Could not apply persisted thinking level ${level}:`, err);
+      }
+    }
+  }
+
   private async prepareSession(path: string | undefined): Promise<{
     session: AgentSession;
     envDetails: string;
@@ -365,7 +394,7 @@ export class Runtime {
     // fetch serves both instead of resolving resources twice.
     const { session, services } = await this.getOrCreateSession(path, cwd);
 
-    await applyPersistedModelAndThinking(session);
+    await this.applyPersistedModelAndThinking(session);
 
     const isNewSession = session.agent.state.messages.length === 0;
     const envDetails = await getEnvironmentDetails(cwd, isNewSession);
@@ -393,7 +422,7 @@ export class Runtime {
   private bindSessionHooks(session: AgentSession): void {
     initSessionHooks(session, {
       isDisposed: () => this.session !== session,
-      prepareTurn: (target) => applyPersistedModelAndThinking(target),
+      prepareTurn: (target) => this.applyPersistedModelAndThinking(target),
       isContextAboveThreshold: (target) => this.isContextAtCompactionThreshold(target),
       requestCompaction: async () => {
         this.taskGeneration++;

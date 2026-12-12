@@ -2,7 +2,7 @@ import { cn } from 'cn';
 import { Play, Square, X } from 'lucide-react';
 import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 
-import { hasVisibleText, relativeToWorkspace, standardizePath } from '@pi-code/shared/utilities/common';
+import { elapsedSeconds, hasVisibleText, relativeToWorkspace, standardizePath } from '@pi-code/shared/utilities/common';
 import { buildToolSections, CANCELLABLE_TOOLS, getDiffStat, getFirstDiffLine, getToolHeaderMeta } from '@pi-code/shared/utilities/tool';
 import { CodeBlock } from '@pi-code/webview/components/chat/CodeBlock';
 import { getToolPatternConfig } from '@pi-code/webview/components/chat/helpers/tool-pattern';
@@ -11,7 +11,7 @@ import { ToolPattern } from '@pi-code/webview/components/chat/messages/ToolPatte
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
-import { useElapsedSeconds } from '@pi-code/webview/hooks/useElapsedSeconds';
+import { useNow } from '@pi-code/webview/hooks/useNow';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 import { formatDuration } from '@pi-code/webview/utilities/common';
 
@@ -30,8 +30,9 @@ interface ElapsedTimerProps {
 const ElapsedTimer: FC<ElapsedTimerProps> = ({ startTs, isRunning, duration, revealOnHover, className }) => {
   // A tool that reported its own duration shows that; otherwise the live
   // counter runs only while the call is still going.
-  const elapsed = useElapsedSeconds(startTs, isRunning && duration === undefined);
-  const displaySeconds = duration !== undefined ? duration : elapsed;
+  const timerActive = isRunning && duration === undefined;
+  const now = useNow(timerActive);
+  const displaySeconds = duration ?? elapsedSeconds(startTs, timerActive ? now : startTs);
   return (
     <span
       className={cn(

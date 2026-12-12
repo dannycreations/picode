@@ -1,7 +1,7 @@
 import { findReplaceableFailedRequest, hasVisibleText, setBounded } from '@pi-code/shared/utilities/common';
 import { buildToolSections, GROUP_TOOLS } from '@pi-code/shared/utilities/tool';
 
-import type { ApiRequestChatMessage, AssistantChatMessage, ChatMessage, ToolChatMessage, ToolSection } from '@pi-code/shared/core/types';
+import type { AssistantChatMessage, ChatMessage, ToolChatMessage, ToolSection } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
 const COMMAND_OUTPUT_PREVIEW_LIMIT = 100_000;
@@ -177,6 +177,12 @@ export function ignoreUnknownSubagent(messages: ReadonlyArray<ChatMessage>, suba
   return subagent === true && !messages.some((message) => message.id === id);
 }
 
+function completeRunningTurn(message: ChatMessage): ChatMessage {
+  return (message.sender === 'api_request' || message.sender === 'assistant') && message.toolStatus === 'running'
+    ? { ...message, toolStatus: 'completed' as const }
+    : message;
+}
+
 interface RequestSettlePatch {
   readonly cost?: number;
   readonly error?: string;
@@ -268,20 +274,13 @@ export function startApiRequest(messages: ChatMessage[], id: string, timestamp: 
   for (let index = 0; index < limit; index++) {
     const message = messages[index];
 
-    let updated: ChatMessage = message;
-    if (message.sender === 'api_request') {
-      let request: ApiRequestChatMessage = message;
-      if (request.toolStatus === 'running') request = { ...request, toolStatus: 'completed' };
-      // A request in flight ends any retry wait still on screen. The retried
-      // turn usually replaces the failed row and drops the deadline with it, but
-      // a turn that streamed text first keeps that row, so the deadline has to
-      // go explicitly.
-      if (index === deadlineIndex && request.retryAt !== undefined) {
-        request = { ...request, retryAt: undefined };
-      }
-      updated = request;
-    } else if (message.sender === 'assistant') {
-      if (message.toolStatus === 'running') updated = { ...message, toolStatus: 'completed' };
+    let updated = completeRunningTurn(message);
+    // A request in flight ends any retry wait still on screen. The retried
+    // turn usually replaces the failed row and drops the deadline with it, but
+    // a turn that streamed text first keeps that row, so the deadline has to
+    // go explicitly.
+    if (updated.sender === 'api_request' && index === deadlineIndex && updated.retryAt !== undefined) {
+      updated = { ...updated, retryAt: undefined };
     }
     next.push(updated);
   }
@@ -349,10 +348,7 @@ export function upsertToolRow(messages: ChatMessage[], id: string, patch: Partia
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
 
-    let updated = message;
-    if (message.sender === 'api_request' || message.sender === 'assistant') {
-      if (message.toolStatus === 'running') updated = { ...message, toolStatus: 'completed' as const };
-    }
+    let updated = completeRunningTurn(message);
     if (index === existingIndex) {
       const patched = { ...updated, ...patch } as ToolChatMessage;
       updated = { ...patched, toolSections: buildToolSections(patched) };

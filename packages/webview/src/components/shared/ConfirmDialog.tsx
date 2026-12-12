@@ -20,7 +20,6 @@ interface ConfirmDialogProps {
   readonly description: string;
   readonly warningText?: string;
   readonly confirmLabel?: string;
-  readonly cancelLabel?: string;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
@@ -71,7 +70,6 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = memo(
     description,
     warningText = 'This action cannot be undone. Please confirm you want to continue.',
     confirmLabel = 'Delete',
-    cancelLabel = 'Cancel',
     onConfirm,
     onCancel,
   }) => {
@@ -121,7 +119,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = memo(
 
           <div className="px-4 py-3 bg-vscode-sideBarSectionHeader-background/50 border-t border-vscode-panel-border/50 flex justify-end gap-2">
             <Button variant="secondary" onClick={onCancel}>
-              {cancelLabel}
+              Cancel
             </Button>
             <Button variant="danger" onClick={onConfirm}>
               {confirmLabel}

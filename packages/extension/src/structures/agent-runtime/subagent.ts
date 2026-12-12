@@ -10,6 +10,7 @@ import {
   unregisterLiveSubagent,
 } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { createAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
+import { sumUsages } from '@pi-code/extension/structures/chat-session/session';
 import { deleteFileTool } from '@pi-code/extension/structures/tool-call/delete-file';
 import { editFileTool } from '@pi-code/extension/structures/tool-call/edit-file';
 import { executeCommandTool } from '@pi-code/extension/structures/tool-call/execute-command';
@@ -165,19 +166,14 @@ export function lastAssistantText(session: AgentSession): { text: string; error?
 
 function collectUsage(session: AgentSession): SubagentUsage {
   let turns = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let cost = 0;
-
+  const usages = [];
   for (const message of session.state.messages) {
     if (message.role !== 'assistant') continue;
     turns++;
-    tokensIn += message.usage?.input ?? 0;
-    tokensOut += message.usage?.output ?? 0;
-    cost += message.usage?.cost?.total ?? 0;
+    usages.push(message.usage);
   }
-
-  return { turns, tokensIn, tokensOut, cost };
+  const { tokensIn, tokensOut, totalCost } = sumUsages(usages);
+  return { turns, tokensIn, tokensOut, cost: totalCost };
 }
 
 async function applyDelegationSettings(session: AgentSession, runtime: ModelRuntime, inherited: Model<Api> | undefined): Promise<void> {

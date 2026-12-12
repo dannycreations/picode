@@ -1,11 +1,10 @@
 import { formatThrownValue } from '@earendil-works/pi-ai';
 import { Uri, window, workspace } from 'vscode';
 
-import { writeAppSettings } from '@pi-code/extension/core/settings';
+import { getSettingsManager, writeAppSettings } from '@pi-code/extension/core/settings';
 import { approveApproval, denyApproval } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
 import { answerQuestion } from '@pi-code/extension/structures/agent-runtime/brokers/question';
 import { abortToolCall } from '@pi-code/extension/structures/agent-runtime/brokers/tool-call';
-import { persistModelAndThinking } from '@pi-code/extension/structures/agent-runtime/helpers/model-selection';
 import { createAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
 import {
   archiveSession,
@@ -34,7 +33,6 @@ export interface MessageHandlerContext {
   readonly runtime: Runtime;
   readonly workspace: WorkspaceService;
 
-  cwd: string;
   historyEpoch: number;
 }
 
@@ -72,7 +70,7 @@ async function postHistory(ctx: MessageHandlerContext, scope: HistoryScope, snap
   // only the highest epoch per scope, so a stale or out-of-order history_data
   // chunk from an earlier refresh cannot corrupt the list.
   const epoch = ++ctx.historyEpoch;
-  const cwd = ctx.cwd;
+  const cwd = getWorkspaceCwd();
   const postHistoryData = (items: HistoryItem[]): void => {
     ctx.runtime.postMessage({ type: 'history_data', payload: { scope, epoch, items } });
   };
@@ -80,7 +78,7 @@ async function postHistory(ctx: MessageHandlerContext, scope: HistoryScope, snap
     let items: HistoryItem[] | null = snapshot ? [] : null;
     for await (const chunk of streamHistory(cwd, scope)) {
       // A workspace switch mid-stream must not mix sessions across folders.
-      if (ctx.cwd !== cwd) return;
+      if (getWorkspaceCwd() !== cwd) return;
       if (items) items.push(...chunk);
       else postHistoryData(chunk);
     }
@@ -137,8 +135,9 @@ async function runSessionCommand(command: SessionCommand, msg: SessionCommandMes
 
 const HANDLER_MAP: HandlerMap = {
   init: async (_, ctx) => {
-    const services = await createAgentResources(ctx.cwd);
-    const data = await getInitData(ctx.cwd, services);
+    const cwd = getWorkspaceCwd();
+    const services = await createAgentResources(cwd);
+    const data = await getInitData(cwd, services);
     ctx.runtime.postMessage({ type: 'init_data', payload: data });
     ctx.runtime.postMessage({ type: 'workspace_data', payload: buildWorkspaceData() });
     // The webview starts with no sub-agent sessions, so it needs the current
@@ -154,11 +153,11 @@ const HANDLER_MAP: HandlerMap = {
     await ctx.runtime.startTask(msg.text, msg.attachments, msg.path);
   },
   search_files: async (msg, ctx) => {
-    const paths = await searchWorkspaceFiles(msg.query, ctx.cwd);
+    const paths = await searchWorkspaceFiles(msg.query, getWorkspaceCwd());
     ctx.runtime.postMessage({ type: 'search_results', payload: { query: msg.query, paths } });
   },
   search_commits: async (msg, ctx) => {
-    const commits = await searchCommits(msg.query, ctx.cwd);
+    const commits = await searchCommits(msg.query, getWorkspaceCwd());
     ctx.runtime.postMessage({ type: 'commit_results', payload: { query: msg.query, commits } });
   },
   add_to_reply_queue: (msg, ctx) => {
@@ -207,7 +206,7 @@ const HANDLER_MAP: HandlerMap = {
         // Force a network refresh of the shared model runtime so both the webview
         // (via the pushed models_data) and the agent runtime read the newest catalog.
         window.showInformationMessage('Updating model catalog...');
-        const services = await createAgentResources(ctx.cwd);
+        const services = await createAgentResources(getWorkspaceCwd());
         pushModelCatalog(ctx, services.modelRuntime, true, () => window.showInformationMessage('Model catalog updated.'));
         return;
       }
@@ -221,7 +220,7 @@ const HANDLER_MAP: HandlerMap = {
     }
   },
   load_session: async (msg, ctx) => {
-    const details = await loadSessionDetails(msg.path ?? '', ctx.cwd);
+    const details = await loadSessionDetails(msg.path ?? '', getWorkspaceCwd());
     await postSession(ctx, msg.id, msg.title, msg.path, details);
   },
   view_raw_task: async (msg, ctx) => {
@@ -237,10 +236,11 @@ const HANDLER_MAP: HandlerMap = {
     ctx.runtime.postMessage({ type: 'archive_result', payload: { path, archived, id: msg.id, title: msg.title } });
   },
   open_file: async (msg, ctx) => {
+    const cwd = getWorkspaceCwd();
     if (msg.values?.diff) {
-      await ctx.workspace.openFileInChanges(ctx.cwd, msg.text, msg.values?.line);
+      await ctx.workspace.openFileInChanges(cwd, msg.text, msg.values?.line);
     } else {
-      await ctx.workspace.openFile(ctx.cwd, msg.text, msg.values?.line);
+      await ctx.workspace.openFile(cwd, msg.text, msg.values?.line);
     }
   },
   open_attachment: async (msg, ctx) => {
@@ -274,13 +274,18 @@ const HANDLER_MAP: HandlerMap = {
     await writeAppSettings(msg.settings);
   },
   set_model: (msg) => {
-    persistModelAndThinking(msg.model, msg.thinkingLevel);
+    const manager = getSettingsManager(getWorkspaceCwd());
+    if (msg.model.id && msg.model.provider) {
+      manager.setDefaultModelAndProvider(msg.model.provider, msg.model.id);
+    }
+    if (msg.thinkingLevel) {
+      manager.setDefaultThinkingLevel(msg.thinkingLevel);
+    }
   },
   // Deliberately synchronous: the webview sends select_workspace immediately
   // followed by init, and init must observe the rewritten cwd.
   select_workspace: (msg, ctx) => {
     setSelectedWorkspace(Uri.file(msg.path));
-    ctx.cwd = msg.path;
     ctx.runtime.postMessage({ type: 'workspace_data', payload: buildWorkspaceData() });
   },
 };

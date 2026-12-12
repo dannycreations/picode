@@ -4,7 +4,6 @@ import { ACTIVE_TASK_ID } from '@pi-code/shared/core/constants';
 import { parseBuiltinCommand } from '@pi-code/shared/utilities/commands';
 import { createActiveTask } from '@pi-code/shared/utilities/common';
 import { patchMessage } from '@pi-code/webview/helpers/messages';
-import { findPendingQuestion } from '@pi-code/webview/helpers/questions';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { Attachment, ChatMessage } from '@pi-code/shared/core/types';
@@ -36,7 +35,7 @@ function buildUserMessage(text: string, attachments: Attachment[]): ChatMessage 
   return { id: crypto.randomUUID(), sender: 'user', text, attachments, timestamp: Date.now() };
 }
 
-export const useChatActions = (): UseChatActionsReturn => {
+export const useChatActions = (pendingQuestionId: string | undefined): UseChatActionsReturn => {
   const handleAnswerQuestion = useCallback((questionId: string, text: string, attachments: Attachment[] = []): void => {
     const answer = sendablePrompt(text, attachments);
     if (answer === null) return;
@@ -67,17 +66,13 @@ export const useChatActions = (): UseChatActionsReturn => {
 
       const outgoing = outgoingAttachments(attachments);
       const store = useChatStore.getState();
-      const { activeTask, isRunning, subagent, view } = store;
-      // A pending question owns the input box, whichever session is on screen.
-      // This mirrors ChatView's displayed task so both agree on which question
-      // the composer is answering.
-      const displayedTask = view === 'subagent' && subagent ? subagent.task : activeTask;
-      const pendingQuestion = findPendingQuestion(displayedTask?.messages ?? []);
+      const { activeTask, isRunning } = store;
 
       // A pending question owns the input box: the reply answers the tool call
-      // instead of starting a new turn.
-      if (pendingQuestion) {
-        handleAnswerQuestion(pendingQuestion.id, promptText, attachments);
+      // instead of starting a new turn. ChatView derives the id from the task
+      // on screen, so both agree on which question the composer answers.
+      if (pendingQuestionId) {
+        handleAnswerQuestion(pendingQuestionId, promptText, attachments);
         return;
       }
 
@@ -119,7 +114,7 @@ export const useChatActions = (): UseChatActionsReturn => {
         attachments: outgoing,
       });
     },
-    [handleAnswerQuestion],
+    [handleAnswerQuestion, pendingQuestionId],
   );
 
   // A reply to an open sub-agent steers its running turn instead of starting

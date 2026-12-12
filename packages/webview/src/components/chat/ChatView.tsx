@@ -3,7 +3,8 @@ import { cn } from 'cn';
 import { Pi } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { countOccurrences } from '@pi-code/shared/utilities/common';
+import { findModel } from '@pi-code/shared/core/protocol';
+import { countOccurrences, resolveContextLimit } from '@pi-code/shared/utilities/common';
 import { ChatAction } from '@pi-code/webview/components/chat/ChatAction';
 import { ChatBody } from '@pi-code/webview/components/chat/ChatBody';
 import { ChatFooter } from '@pi-code/webview/components/chat/ChatFooter';
@@ -11,7 +12,6 @@ import { ChatHeader, ChatSearchBar } from '@pi-code/webview/components/chat/Chat
 import { ChatInput } from '@pi-code/webview/components/chat/ChatInput';
 import { getMessageSearchText } from '@pi-code/webview/components/chat/helpers/search';
 import { useChatActions } from '@pi-code/webview/components/chat/hooks/useChatActions';
-import { useChatConfig } from '@pi-code/webview/components/chat/hooks/useChatConfig';
 import { WorkspacePicker } from '@pi-code/webview/components/chat/WorkspacePicker';
 import { HistoryPreview } from '@pi-code/webview/components/history/HistoryPreview';
 import { HistoryView } from '@pi-code/webview/components/history/HistoryView';
@@ -24,7 +24,7 @@ import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { buildChatRenderModel } from '@pi-code/webview/helpers/messages';
 import { findPendingQuestion } from '@pi-code/webview/helpers/questions';
 import { useAutoScroll } from '@pi-code/webview/hooks/useAutoScroll';
-import { setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
+import { selectThinkingLevel, setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { FC } from 'react';
 import type { HistoryItem } from '@pi-code/shared/core/protocol';
@@ -48,7 +48,19 @@ export const ChatView: FC = () => {
   const [historyExpanded, setHistoryExpanded] = useState(true);
   const [showDeleteActiveConfirm, setShowDeleteActiveConfirm] = useState(false);
 
-  const config = useChatConfig();
+  const models = useChatStore((state) => state.models);
+  const settings = useChatStore((state) => state.settings);
+  const commands = useChatStore((state) => state.commands);
+  const selectedModel = useChatStore((state) => state.selectedModel);
+  const selectedThinkingLevel = useChatStore(selectThinkingLevel);
+  const setSelectedModel = useChatStore((state) => state.setSelectedModel);
+  const setSelectedThinkingLevel = useChatStore((state) => state.setSelectedThinkingLevel);
+  const compact = useChatStore((state) => state.compact);
+  const closeSubagentSession = useChatStore((state) => state.closeSubagentSession);
+  const selectedModelItem = findModel(models, selectedModel);
+  const thinkingLevels = selectedModelItem?.thinkingLevels ?? [];
+  const supportsImages = selectedModelItem?.supportsImages ?? false;
+  const selectedModelContextWindow = resolveContextLimit(selectedModelItem?.contextWindow);
   const view = useChatStore((state) => state.view);
   const setView = useChatStore((state) => state.setView);
   const appendToInput = useChatStore((state) => state.appendToInput);
@@ -111,17 +123,6 @@ export const ChatView: FC = () => {
   }, [pendingQuestionId, textareaRef]);
 
   const {
-    models,
-    settings,
-    selectedModel,
-    setSelectedModel,
-    thinkingLevels,
-    selectedThinkingLevel,
-    setSelectedThinkingLevel,
-    supportsImages,
-    commands,
-  } = config;
-  const {
     handleSendPrompt,
     handleSendSubagentPrompt,
     handleToolResponse,
@@ -129,7 +130,7 @@ export const ChatView: FC = () => {
     handleCloseTask,
     handleCancelTask,
     handleDeleteActiveTask,
-  } = useChatActions();
+  } = useChatActions(pendingQuestionId);
 
   const { scrollRef, contentRef, scrollTarget, handleScroll, scrollTo, scrollToBottom, onWheel, onPointerDown, onPointerUp, onKeyDown } =
     useAutoScroll(displayedTask?.id);
@@ -353,10 +354,6 @@ export const ChatView: FC = () => {
     useChatStore.getState().send({ type: 'archive_session', path: activeTask.path, id: activeTask.id, title: activeTask.title });
   }, [activeTask?.path, activeTask?.id, activeTask?.title]);
 
-  const handleCompact = useCallback((): void => {
-    useChatStore.getState().compact();
-  }, []);
-
   const handleExportActive = useCallback((): void => {
     if (!activeTask?.path) return;
     exportSession({ id: activeTask.id, path: activeTask.path });
@@ -397,12 +394,6 @@ export const ChatView: FC = () => {
     },
     [scrollToBottom, isSubagentView, pendingQuestion, handleSendPrompt, handleSendSubagentPrompt],
   );
-
-  // Closing a sub-agent session leaves the task that delegated the work on
-  // screen, exactly as it was before the session was opened.
-  const handleCloseSubagent = useCallback((): void => {
-    useChatStore.getState().closeSubagentSession();
-  }, []);
 
   // A sub-agent runs inside the tool call that started it, so cancelling it
   // means cancelling that call.
@@ -485,9 +476,9 @@ export const ChatView: FC = () => {
             totalCost={displayedTask.totalCost}
             contextTokens={displayedTask.contextTokens}
             todos={activeTaskTodos}
-            contextLimit={isSubagentView ? displayedTask.contextLimit : config.selectedModelContextWindow}
-            onClose={isSubagentView ? handleCloseSubagent : handleCloseTaskReturn}
-            onCompact={isSubagentView ? undefined : handleCompact}
+            contextLimit={isSubagentView ? displayedTask.contextLimit : selectedModelContextWindow}
+            onClose={isSubagentView ? closeSubagentSession : handleCloseTaskReturn}
+            onCompact={isSubagentView ? undefined : compact}
             onExport={!isSubagentView && displayedTask.path ? handleExportActive : undefined}
             onDelete={!isSubagentView && displayedTask.path ? handleDeleteActive : undefined}
             onViewRaw={!isSubagentView ? handleViewRawActive : undefined}
@@ -591,7 +582,7 @@ export const ChatView: FC = () => {
         isCompacting={isCompacting}
         onScrollTo={scrollTo}
         onCancelTask={isSubagentView ? handleCancelSubagent : handleCancelTask}
-        onCloseTask={isSubagentReadOnly ? undefined : isSubagentView ? handleCloseSubagent : handleCloseTaskReturn}
+        onCloseTask={isSubagentReadOnly ? undefined : isSubagentView ? closeSubagentSession : handleCloseTaskReturn}
         onContinueTask={isSubagentView ? undefined : handleContinueTask}
         closeLabel={isSubagentView ? 'Close' : undefined}
         cancelLabel={isSubagentView ? 'Cancel Sub-agent' : undefined}

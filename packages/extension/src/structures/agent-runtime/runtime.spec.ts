@@ -27,7 +27,6 @@ const mocks = vi.hoisted(() => ({
     }),
   ),
   invalidateAgentResources: vi.fn(),
-  applyPersistedModelAndThinking: vi.fn(async () => {}),
   getEnvironmentDetails: vi.fn(async () => ''),
   expandMentions: vi.fn(async (): Promise<string> => ''),
   injectResourceMessages: vi.fn(async () => {}),
@@ -51,10 +50,6 @@ vi.mock('@pi-code/extension/structures/agent-runtime/resource', async (importOri
   ...(await importOriginal<typeof import('@pi-code/extension/structures/agent-runtime/resource')>()),
   createAgentResources: mocks.createAgentResources,
   invalidateAgentResources: mocks.invalidateAgentResources,
-}));
-vi.mock('@pi-code/extension/structures/agent-runtime/helpers/model-selection', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@pi-code/extension/structures/agent-runtime/helpers/model-selection')>()),
-  applyPersistedModelAndThinking: mocks.applyPersistedModelAndThinking,
 }));
 vi.mock('@pi-code/extension/structures/chat-session/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pi-code/extension/structures/chat-session/environment')>()),

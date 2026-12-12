@@ -239,36 +239,43 @@ function patchToolCall(result: ChatMessage[], msg: Extract<SessionMessage, { rol
   };
 }
 
-function calculateSessionStats(entries: readonly SessionEntry[], contextLimit: number): StatsData {
+export function sumUsages(usages: Iterable<Usage | undefined>): {
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  readonly cacheReads: number;
+  readonly cacheWrites: number;
+  readonly totalCost: number;
+} {
   let tokensIn = 0;
   let tokensOut = 0;
-  let cacheWrites = 0;
   let cacheReads = 0;
+  let cacheWrites = 0;
   let totalCost = 0;
-
-  const addUsage = (usage: Usage | undefined): void => {
-    if (!usage) return;
+  for (const usage of usages) {
+    if (!usage) continue;
     tokensIn += usage.input;
     tokensOut += usage.output;
     cacheReads += usage.cacheRead;
     cacheWrites += usage.cacheWrite;
     totalCost += usage.cost.total;
-  };
+  }
+  return { tokensIn, tokensOut, cacheReads, cacheWrites, totalCost };
+}
 
+function calculateSessionStats(entries: readonly SessionEntry[], contextLimit: number): StatsData {
+  const usages: Array<Usage | undefined> = [];
   for (const entry of entries) {
-    if (entry.type === 'compaction' || entry.type === 'branch_summary') {
-      addUsage(entry.usage);
+    // Standalone usage entries (e.g. cache-warm) carry spend with no message
+    // to attach it to; upstream getSessionStats counts them too.
+    if (entry.type === 'usage' || entry.type === 'compaction' || entry.type === 'branch_summary') {
+      usages.push(entry.usage);
     } else if (entry.type === 'message' && (entry.message.role === 'assistant' || entry.message.role === 'toolResult')) {
-      addUsage(entry.message.usage);
+      usages.push(entry.message.usage);
     }
   }
 
   return {
-    tokensIn,
-    tokensOut,
-    cacheWrites,
-    cacheReads,
-    totalCost,
+    ...sumUsages(usages),
     contextTokens: measureContextTokens(entries),
     contextLimit,
   };

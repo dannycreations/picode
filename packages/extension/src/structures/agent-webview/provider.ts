@@ -5,7 +5,6 @@ import { postToWebview } from '@pi-code/extension/structures/agent-runtime/core/
 import { Runtime } from '@pi-code/extension/structures/agent-runtime/runtime';
 import { dispatch } from '@pi-code/extension/structures/agent-webview/dispatcher';
 import { WorkspaceService } from '@pi-code/extension/structures/agent-webview/workspace';
-import { getWorkspaceCwd } from '@pi-code/extension/utilities/vscode';
 import { COMMAND_IDS } from '@pi-code/shared/core/constants';
 
 import type { CancellationToken, ExtensionContext, Webview, WebviewView, WebviewViewProvider, WebviewViewResolveContext } from 'vscode';
@@ -92,8 +91,6 @@ export class ChatViewProvider implements WebviewViewProvider {
     const runtime = new Runtime(webview);
     this.runtime = runtime;
 
-    const cwd = getWorkspaceCwd();
-
     const disposeApprovalPresenter = setApprovalPresenter((request) => {
       // Route approval through the agent messenger so it shares the same sink
       // and coalescing buffer as the rest of the tool lifecycle.
@@ -109,9 +106,8 @@ export class ChatViewProvider implements WebviewViewProvider {
     });
 
     // One context per webview connection: historyEpoch must increase across
-    // messages so concurrent history refreshs order themselves, and a
-    // select_workspace must rewrite cwd for every later message.
-    const context: MessageHandlerContext = { runtime, workspace: this.workspace, cwd, historyEpoch: 0 };
+    // messages so concurrent history refreshs order themselves.
+    const context: MessageHandlerContext = { runtime, workspace: this.workspace, historyEpoch: 0 };
 
     const subscriptions = Disposable.from(
       webview.onDidReceiveMessage((message: WebviewToExtensionMessage) => {

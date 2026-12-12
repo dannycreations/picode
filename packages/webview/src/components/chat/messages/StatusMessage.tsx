@@ -2,11 +2,11 @@ import { cn } from 'cn';
 import { AlertTriangle, ChevronUp, Info, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
-import { formatCost } from '@pi-code/shared/utilities/common';
+import { formatCost, remainingSeconds } from '@pi-code/shared/utilities/common';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { SearchableText } from '@pi-code/webview/components/shared/Highlight';
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
-import { useCountdown } from '@pi-code/webview/hooks/useCountdown';
+import { useNow } from '@pi-code/webview/hooks/useNow';
 import { formatTime } from '@pi-code/webview/utilities/common';
 
 import type { FC } from 'react';
@@ -20,7 +20,8 @@ export const ApiRequestMessage: FC<{ readonly message: ApiRequestChatMessage }> 
   const error = message.toolStatus === 'denied' ? message.errorMessage : undefined;
   // A failed request whose retry is already scheduled counts down to the moment
   // the agent tries again, so the row counts as live until that wait ends.
-  const retryIn = useCountdown(message.retryAt);
+  const now = useNow(message.retryAt !== undefined, message.retryAt);
+  const retryIn = message.retryAt === undefined ? undefined : remainingSeconds(message.retryAt, now);
   const isRetrying = retryIn !== undefined && retryIn > 0;
 
   return (

@@ -178,7 +178,6 @@ export const SettingsView: FC<SettingsViewProps> = ({ settings, onDone }) => {
         description="Do you want to discard changes and continue?"
         warningText=""
         confirmLabel="Discard"
-        cancelLabel="Cancel"
         onConfirm={() => {
           setDiscardDialogShow(false);
           resetDraft();

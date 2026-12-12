@@ -237,6 +237,38 @@ describe('loadSessionTranscript context size', () => {
 
     expect(stats.contextTokens).toBe(466_000);
   });
+
+  it('counts standalone usage entries in the session totals', () => {
+    const usage = {
+      input: 10,
+      output: 2,
+      cacheRead: 3,
+      cacheWrite: 4,
+      totalTokens: 19,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.5 },
+    };
+    const entries: SessionEntry[] = [
+      measuredAssistant('m1', 100),
+      {
+        id: 'u1',
+        type: 'usage',
+        parentId: null,
+        timestamp: new Date().toISOString(),
+        kind: 'cache_warm',
+        provider: 'anthropic',
+        model: 'test-model',
+        usage,
+      },
+    ];
+
+    const { stats } = loadSessionTranscript(entries, 1_000_000);
+
+    expect(stats.tokensIn).toBe(110);
+    expect(stats.tokensOut).toBe(2);
+    expect(stats.cacheReads).toBe(3);
+    expect(stats.cacheWrites).toBe(4);
+    expect(stats.totalCost).toBe(0.5);
+  });
 });
 
 describe('loadSubagentTranscript', () => {
