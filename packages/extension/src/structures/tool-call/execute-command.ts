@@ -128,56 +128,22 @@ export const executeCommandTool = defineTool({
       const stdoutDecoder = new StringDecoder('utf8');
       const stderrDecoder = new StringDecoder('utf8');
 
-      // Output that has not reached the UI yet. It is kept as chunks so a
-      // growing command never rebuilds one big string, and so the part that
-      // already went out is never carried along.
-      const pendingChunks: string[] = [];
-      let pendingStart = 0;
-      let pendingLength = 0;
+      // Output that has not reached the UI yet, held back for the next flush.
+      // One string is enough: the flush drains it every STREAM_FLUSH_MS, and
+      // `streamUpdate` drains it at once once it outgrows the retained window,
+      // so the waiting part stays within a couple of delta budgets either way.
+      let pendingText = '';
       let streamDirty = false;
       let streamTimer: ReturnType<typeof setTimeout> | null = null;
 
-      // Takes the part of the pending output that fits in one delta and leaves
-      // the rest of it for the next one.
-      const takeDelta = (): string | undefined => {
-        if (pendingLength === 0) return undefined;
-
-        // Only the part that fits in this delta is taken, so the part that has
-        // to wait for the next one is never copied.
-        let budget = limits.maxBytes;
-        let index = pendingStart;
-        let partial = 0;
-        const deltaChunks: string[] = [];
-        while (index < pendingChunks.length && budget > 0) {
-          const chunk = pendingChunks[index];
-          if (chunk.length <= budget) {
-            deltaChunks.push(chunk);
-            budget -= chunk.length;
-            index++;
-            continue;
-          }
-          // The chunk is only partly taken, so the rest of it stays pending.
-          deltaChunks.push(chunk.slice(0, budget));
-          partial = budget;
-          budget = 0;
-        }
-
-        const delta = deltaChunks.length === 1 ? deltaChunks[0] : deltaChunks.join('');
-
-        // Whatever did not fit in this delta waits for the next one.
-        if (partial > 0) {
-          pendingChunks[index] = pendingChunks[index].slice(partial);
-        }
-        pendingLength -= delta.length;
-        pendingStart = compactChunks(pendingChunks, index);
-        return delta;
-      };
-
-      // Everything that is still waiting goes out, even when nothing arrived
-      // since the last flush, so no part of the output is left behind.
+      // Everything that is still waiting goes out in delta-sized pieces, so no
+      // part of the output is left behind or sent over the per-delta budget.
       const drainStream = (): void => {
         if (!onUpdate) return;
-        for (let delta = takeDelta(); delta !== undefined; delta = takeDelta()) {
+        while (pendingText.length > 0) {
+          const delta = pendingText.slice(0, limits.maxBytes);
+          if (delta.length === 0) break;
+          pendingText = pendingText.slice(delta.length);
           onUpdate({
             content: [{ type: 'text', text: delta }],
             details: { exitCode: null, signalCode: null, output: delta, timedOut: false },
@@ -200,11 +166,9 @@ export const executeCommandTool = defineTool({
         // buffered at all.
         if (!text || !onUpdate) return;
 
-        const cleaned = stripAnsiAndNormalize(text);
-        pendingChunks.push(cleaned);
-        pendingLength += cleaned.length;
+        pendingText += stripAnsiAndNormalize(text);
 
-        if (pendingLength > retainedBytes) {
+        if (pendingText.length > retainedBytes) {
           // A command that outruns the flush would grow this buffer without
           // bound, so what is pending goes out right away. Dropping it
           // instead would leave a hole in the preview: the output that

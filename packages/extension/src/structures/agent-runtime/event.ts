@@ -110,11 +110,12 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
       if (event.message.role !== 'assistant') {
         return done(null);
       }
+      // No stats here: `turn_end` follows with the same snapshot, and
+      // `createStats` rescans the whole session on every call.
       return done({
         type: 'message_end',
         payload: {
           cost: event.message.usage?.cost?.total,
-          stats: createStats(session),
         },
       });
 

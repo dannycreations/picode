@@ -112,7 +112,7 @@ interface ChatState {
   readonly openableSubagents: readonly string[];
   readonly isRunning: boolean;
   readonly isCompacting: boolean;
-  readonly view: 'chat' | 'history' | 'settings' | 'subagent';
+  readonly view: 'chat' | 'history' | 'settings';
   readonly inputValue: string;
   readonly inputAttachments: Attachment[];
   readonly models: ModelItem[];
@@ -158,13 +158,14 @@ export const useChatStore = create<ChatState>((set, get) => {
 
   const messageHandlers: ExtensionMessageMap = {
     session_loaded: (msg) => {
-      set((state) => ({
+      set({
         activeTask: { ...msg.payload, messages: withToolSections(msg.payload.messages) },
         isRunning: false,
         isCompacting: false,
-        // A sub-agent session stays on screen; the task behind it is replaced.
-        view: state.view === 'subagent' ? 'subagent' : 'chat',
-      }));
+        // An open sub-agent session stays on screen by itself; only the task
+        // behind it is replaced.
+        view: 'chat',
+      });
     },
     // The banner is owned by this pair alone. An auto-compaction outlives the
     // turn that triggered it, so agent_settled and the follow-up agent_start
@@ -247,7 +248,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       set((state) => patchTask(state, scope, (task) => ({ ...task, messages: patchRetryDeadline(task.messages, undefined) })));
     },
     message_end: (msg, scope) => {
-      const { cost, stats } = msg.payload;
+      const { cost } = msg.payload;
       set((state) =>
         patchTask(state, scope, (task) => ({
           ...task,
@@ -255,7 +256,6 @@ export const useChatStore = create<ChatState>((set, get) => {
             toolStatus: 'completed',
             cost: cost ?? message.cost,
           })),
-          ...stats,
         })),
       );
     },
@@ -466,7 +466,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
     subagent_session_opened: (msg) => {
       const { toolCallId, task, isRunning } = msg.payload;
-      set({ subagent: { toolCallId, task: { ...task, messages: withToolSections(task.messages) }, isRunning }, view: 'subagent' });
+      set({ subagent: { toolCallId, task: { ...task, messages: withToolSections(task.messages) }, isRunning }, view: 'chat' });
     },
     subagent_sessions: (msg) => {
       set({ openableSubagents: msg.payload.toolCallIds });

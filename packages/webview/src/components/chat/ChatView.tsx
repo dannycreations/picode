@@ -22,7 +22,6 @@ import { SEARCH_HIT_ACTIVE_CLASS } from '@pi-code/webview/components/shared/High
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { buildChatRenderModel } from '@pi-code/webview/helpers/messages';
-import { findPendingQuestion } from '@pi-code/webview/helpers/questions';
 import { useAutoScroll } from '@pi-code/webview/hooks/useAutoScroll';
 import { setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
 
@@ -84,17 +83,21 @@ export const ChatView: FC = () => {
 
   // An open sub-agent session takes over the chat view. The task that
   // delegated the work stays behind it and comes back when it closes.
-  const isSubagentView = view === 'subagent' && subagent !== null;
-  const displayedTask = isSubagentView && subagent ? subagent.task : activeTask;
-  const displayedIsRunning = isSubagentView && subagent ? subagent.isRunning : isRunning;
+  const isSubagentView = subagent !== null;
+  const displayedTask = subagent ? subagent.task : activeTask;
+  const displayedIsRunning = subagent ? subagent.isRunning : isRunning;
   // A sub-agent reports back once. After it settles its transcript stays
   // readable, but nothing more can be sent to it.
   const isSubagentReadOnly = isSubagentView && !displayedIsRunning;
 
-  // The question the task on screen is waiting on, derived from the transcript
-  // the store already holds for it. A sub-agent's question has to own the
-  // composer just the same, or typing an answer would be sent as a steer.
-  const pendingQuestion = useMemo(() => findPendingQuestion(displayedTask?.messages ?? []), [displayedTask]);
+  // One scan of the transcript derives everything the render needs, including
+  // the question the task on screen is waiting on: a sub-agent's question has
+  // to own the composer just the same, or typing an answer would be sent as
+  // a steer.
+  const taskMessages = displayedTask?.messages;
+  const renderModel = useMemo(() => buildChatRenderModel(taskMessages ?? []), [taskMessages]);
+  const { renderItems, oldTodosById, hasApproval, pendingQuestion } = renderModel;
+  const activeTaskTodos = renderModel.latestTodos;
 
   // Remembers whether the open task was launched from the history list so it
   // returns there on close. Kept separate from the settings flag because
@@ -158,11 +161,6 @@ export const ChatView: FC = () => {
   const handleSettingsDone = useCallback(() => {
     useChatStore.setState({ view: useChatStore.getState().openedSettingsFromHistory ? 'history' : 'chat' });
   }, []);
-
-  const taskMessages = displayedTask?.messages;
-  const renderModel = useMemo(() => buildChatRenderModel(taskMessages ?? []), [taskMessages]);
-  const { renderItems, oldTodosById, hasApproval } = renderModel;
-  const activeTaskTodos = renderModel.latestTodos;
 
   // In-chat text search: count matches per message so we can show a total, jump
   // between them, and tell each renderer which occurrence to emphasize.

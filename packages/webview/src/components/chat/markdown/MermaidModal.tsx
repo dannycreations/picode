@@ -2,7 +2,9 @@ import { cn } from 'cn';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { usePanZoom } from '@pi-code/webview/components/chat/markdown/hooks/usePanZoom';
+import { CopyButton } from '@pi-code/webview/components/shared/CopyButton';
 import { IconButton } from '@pi-code/webview/components/shared/IconButton';
+import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 
 import type { FC, MouseEvent, WheelEvent } from 'react';
 
@@ -12,10 +14,8 @@ interface MermaidModalProps {
   readonly code: string;
   readonly svgContent: string;
   readonly modalViewMode: ViewMode;
-  readonly showCopy: boolean;
   readonly setModalViewMode: (mode: ViewMode) => void;
   readonly onClose: () => void;
-  readonly onCopy: (e: MouseEvent) => Promise<void>;
   readonly onSave: (e: MouseEvent) => Promise<void>;
 }
 
@@ -38,7 +38,7 @@ const ViewTab: FC<{ readonly icon: string; readonly label: string; readonly isAc
   </button>
 );
 
-export const MermaidModal: FC<MermaidModalProps> = ({ code, svgContent, modalViewMode, showCopy, setModalViewMode, onClose, onCopy, onSave }) => {
+export const MermaidModal: FC<MermaidModalProps> = ({ code, svgContent, modalViewMode, setModalViewMode, onClose, onSave }) => {
   const { zoomLevel, dragPosition, isDragging, adjustZoom, handleWheel, startDrag, onDrag, stopDrag, setZoom, resetPan } = usePanZoom();
   const isDiagram = modalViewMode === 'diagram';
   const areaRef = useRef<HTMLDivElement>(null);
@@ -131,7 +131,9 @@ export const MermaidModal: FC<MermaidModalProps> = ({ code, svgContent, modalVie
               <IconButton icon="zoom-in" tooltip="Zoom in" onClick={() => handleAdjustZoom(0.2)} />
             </>
           )}
-          <IconButton icon={showCopy ? 'check' : 'copy'} tooltip={showCopy ? 'Copied source!' : 'Copy source'} onClick={onCopy} />
+          <Tooltip content="Copy source">
+            <CopyButton text={code} />
+          </Tooltip>
           {isDiagram && <IconButton icon="save" tooltip="Save as PNG" onClick={onSave} />}
         </div>
       </div>

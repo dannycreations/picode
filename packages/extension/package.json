@@ -407,7 +407,7 @@
     "build": "vite build && tsx scripts/build.ts",
     "check": "run-p check:* && tsc --noEmit",
     "check:platform": "tsx scripts/platform.ts",
-    "check:settings": "tsx scripts/settings.ts",
+    "check:settings": "tsx scripts/settings.ts --check",
     "test": "vitest run"
   },
   "repository": {

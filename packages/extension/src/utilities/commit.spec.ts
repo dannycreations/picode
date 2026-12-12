@@ -135,14 +135,7 @@ describe('searchCommits', () => {
     const commits = await searchCommits('', CWD);
 
     expect(commits).toHaveLength(2);
-    expect(gitCalls('log')).toEqual([{ args: ['log', '--max-count=50', '--date=short', '--format=%H%n%h%n%an%n%ad%n%s'], cwd: REPO_ROOT }]);
-  });
-
-  it('returns nothing when no repository is found', async () => {
-    gitState.noRepo = true;
-
-    await expect(searchCommits('', CWD)).resolves.toEqual([]);
-    expect(gitCalls('log')).toEqual([]);
+    expect(gitCalls('log')).toEqual([{ args: ['log', '--max-count=50', '--date=short', '--format=%H%n%h%n%an%n%ad%n%s'], cwd: CWD }]);
   });
 
   it('returns nothing when git fails', async () => {

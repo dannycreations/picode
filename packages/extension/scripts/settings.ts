@@ -72,7 +72,7 @@ async function format(source: string): Promise<string> {
   }
 }
 
-async function main(): Promise<void> {
+async function main(checkOnly: boolean): Promise<void> {
   const { raw, manifest } = readManifest();
   const expected = buildManifestSettings(manifest.name);
   manifest.capabilities.untrustedWorkspaces.restrictedConfigurations = expected.restricted;
@@ -84,12 +84,17 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (checkOnly) {
+    console.error('Manifest settings in package.json are out of date. Run `tsx scripts/settings.ts` to regenerate them.');
+    exit(1);
+  }
+
   writeFileSync(manifestPath, next);
   console.log(`Updated ${SETTING_KEYS.length} settings in package.json.`);
 }
 
 if (resolve(argv[1] ?? '') === resolve(import.meta.filename)) {
-  main().catch((err) => {
+  main(argv.includes('--check')).catch((err) => {
     console.error(err);
     exit(1);
   });

@@ -13,10 +13,11 @@ import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useThrottledValue } from '@pi-code/webview/hooks/useThrottledValue';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
-import type { FC, MouseEvent, ReactNode } from 'react';
+import type { ComponentProps, FC, MouseEvent, ReactNode } from 'react';
 import type { Components } from 'react-markdown';
-import type { Pluggable } from 'unified';
 import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
+
+type RehypePlugin = NonNullable<ComponentProps<typeof ReactMarkdown>['rehypePlugins']>[number];
 
 const MARKDOWN_REFRESH_MS = 100;
 const MARKDOWN_REFRESH_MAX_MS = 1000;
@@ -152,12 +153,12 @@ const MARKDOWN_COMPONENTS: Components = {
 const MarkdownBlock = memo(({ markdown, search }: MarkdownProps) => {
   const searchPlugin = useMemo(() => createSearchHighlightPlugin(search), [search?.query, search?.globalOffset, search?.activeIndex]);
   const rehypePlugins = useMemo(() => {
-    const plugins: Pluggable[] = [];
+    const plugins: RehypePlugin[] = [];
     const source = markdown ?? '';
     // Katex only has work to do where the answer holds math, and the plugin
     // walks the whole tree to find it, so it is left out when there is none.
     if (source.includes('$') || source.includes('\\(')) plugins.push(rehypeKatex);
-    if (searchPlugin) plugins.push(searchPlugin as Pluggable);
+    if (searchPlugin) plugins.push(searchPlugin as RehypePlugin);
     return plugins;
   }, [markdown, searchPlugin]);
 

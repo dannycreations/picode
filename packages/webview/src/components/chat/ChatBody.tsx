@@ -5,7 +5,7 @@ import { CompactionMessage } from '@pi-code/webview/components/chat/messages/Com
 import { QuestionMessage } from '@pi-code/webview/components/chat/messages/QuestionMessage';
 import { ApiRequestMessage, ErrorMessage, InfoMessage } from '@pi-code/webview/components/chat/messages/StatusMessage';
 import { ToolMessage } from '@pi-code/webview/components/chat/messages/ToolMessage';
-import { QueueMessage, UserMessage } from '@pi-code/webview/components/chat/messages/UserMessage';
+import { UserMessage } from '@pi-code/webview/components/chat/messages/UserMessage';
 import { TodoBody } from '@pi-code/webview/components/chat/TodoView';
 
 import type { Attachment, ChatMessage } from '@pi-code/shared/core/types';
@@ -24,9 +24,8 @@ export const ChatBody = memo<ChatBodyProps>(({ message, oldTodos, search, onResp
   const content = (() => {
     switch (message.sender) {
       case 'user':
-        return <UserMessage message={message} search={search} />;
       case 'queue':
-        return <QueueMessage message={message} search={search} />;
+        return <UserMessage message={message} search={search} />;
       case 'assistant':
         return <AssistantMessage message={message} search={search} />;
       case 'tool':

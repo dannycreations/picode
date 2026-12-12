@@ -1,4 +1,4 @@
-import type { ChatMessage, ToolArguments, ToolChatMessage } from '@pi-code/shared/core/types';
+import type { ToolArguments, ToolChatMessage } from '@pi-code/shared/core/types';
 
 interface QuestionData {
   readonly question: string;
@@ -35,14 +35,4 @@ export function getQuestionView(message: ToolChatMessage): QuestionView {
     suggestions: data?.suggestions ?? [],
     answer: message.toolStatus === 'denied' ? '' : (message.diff ?? ''),
   };
-}
-
-export function findPendingQuestion(messages: readonly ChatMessage[]): ChatMessage | undefined {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    if (msg.sender === 'tool' && msg.toolName === 'ask_question' && msg.toolStatus === 'running') {
-      return msg;
-    }
-  }
-  return undefined;
 }

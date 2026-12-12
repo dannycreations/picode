@@ -127,7 +127,7 @@ export type ExtensionToWebviewMessage =
   | { type: 'archive_result'; payload: { path: string; archived: boolean; id: string; title: string } }
   | { type: 'agent_start'; payload: { path?: string; stats?: StatsData } }
   | { type: 'message_start'; payload: { timestamp: number } }
-  | { type: 'message_end'; payload: { cost?: number; stats?: StatsData } }
+  | { type: 'message_end'; payload: { cost?: number } }
   | { type: 'api_request_start'; payload: { id: string; timestamp: number } }
   | { type: 'api_request_end'; payload: { id: string; cost?: number; error?: string; stats?: StatsData } }
   | { type: 'api_retry_start'; payload: { delayMs: number } }

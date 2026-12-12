@@ -628,6 +628,19 @@ describe('buildChatRenderModel', () => {
     expect(model.oldTodosById.has('u')).toBe(false);
   });
 
+  it('reports the latest unanswered question', () => {
+    const model = buildChatRenderModel([
+      createToolMessage('tc-1', 'ask_question', { toolStatus: 'completed' }),
+      createToolMessage('tc-2', 'execute_command', { toolStatus: 'running' }),
+      createToolMessage('tc-3', 'ask_question', { toolStatus: 'running' }),
+    ]);
+    expect(model.pendingQuestion?.id).toBe('tc-3');
+
+    const settled = buildChatRenderModel([createToolMessage('tc-1', 'ask_question', { toolStatus: 'completed' })]);
+    expect(settled.pendingQuestion).toBeUndefined();
+    expect(buildChatRenderModel([]).pendingQuestion).toBeUndefined();
+  });
+
   it('groups the tool rows the way the chat body renders them', () => {
     const model = buildChatRenderModel([
       createToolMessage('r1', 'read_file', { files: [{ path: 'a.ts', content: 'a' }] }),

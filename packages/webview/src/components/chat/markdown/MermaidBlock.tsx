@@ -7,8 +7,9 @@ import { svgToPng } from '@pi-code/webview/components/chat/markdown/helpers/merm
 import { useMermaidRender } from '@pi-code/webview/components/chat/markdown/hooks/useMermaidRender';
 import { MermaidModal } from '@pi-code/webview/components/chat/markdown/MermaidModal';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
+import { CopyButton } from '@pi-code/webview/components/shared/CopyButton';
 import { IconButton } from '@pi-code/webview/components/shared/IconButton';
-import { useCopyToClipboard } from '@pi-code/webview/hooks/useCopyToClipboard';
+import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useInViewport } from '@pi-code/webview/hooks/useInViewport';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
@@ -26,11 +27,6 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
 
   const { ref: rootRef, hasBeenVisible } = useInViewport<HTMLDivElement>();
   const { svgContent, isLoading, error } = useMermaidRender(code, hasBeenVisible);
-  const { showCopy, copy } = useCopyToClipboard();
-
-  const handleCopy = async (e: MouseEvent) => {
-    await copy(code, e);
-  };
 
   const handleSave = async (e: MouseEvent) => {
     e.stopPropagation();
@@ -63,7 +59,9 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
               <span className="font-bold text-xs text-vscode-editor-foreground">Mermaid render error</span>
             </div>
             <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-              <IconButton icon={showCopy ? 'check' : 'copy'} tooltip={showCopy ? 'Copied diagram code!' : 'Copy diagram code'} onClick={handleCopy} />
+              <Tooltip content="Copy diagram code">
+                <CopyButton text={code} />
+              </Tooltip>
               <span
                 className={cn('codicon cursor-pointer', `codicon-chevron-${isErrorExpanded ? 'up' : 'down'}`, 'text-xs')}
                 title={isErrorExpanded ? 'Collapse' : 'Expand'}
@@ -105,7 +103,9 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
                   setShowModal(true);
                 }}
               />
-              <IconButton icon={showCopy ? 'check' : 'copy'} tooltip={showCopy ? 'Copied source!' : 'Copy source'} onClick={handleCopy} />
+              <Tooltip content="Copy source">
+                <CopyButton text={code} />
+              </Tooltip>
               <IconButton icon="save" tooltip="Save as PNG" onClick={handleSave} />
             </div>
           )}
@@ -118,10 +118,8 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
             code={code}
             svgContent={svgContent}
             modalViewMode={modalViewMode}
-            showCopy={showCopy}
             setModalViewMode={setModalViewMode}
             onClose={() => setShowModal(false)}
-            onCopy={handleCopy}
             onSave={handleSave}
           />,
           document.body,

@@ -40,12 +40,13 @@ const TokenizedText: FC<TokenizedTextProps> = ({ text, search }) => {
   );
 };
 
-interface QueueMessageProps {
-  readonly message: QueueChatMessage;
+interface UserMessageProps {
+  readonly message: UserChatMessage | QueueChatMessage;
   readonly search?: SearchContext;
 }
 
-export const QueueMessage: FC<QueueMessageProps> = ({ message, search }) => {
+export const UserMessage: FC<UserMessageProps> = ({ message, search }) => {
+  const isQueue = message.sender === 'queue';
   // The draft only exists while the row is being edited, so one state carries
   // both the mode and the text.
   const [draft, setDraft] = useState<string | null>(null);
@@ -66,9 +67,11 @@ export const QueueMessage: FC<QueueMessageProps> = ({ message, search }) => {
   return (
     <div className="group flex flex-col gap-1">
       <MessageHeader icon={<User size={14} className="text-vscode-focusBorder shrink-0" />} title="Ask" timestamp={message.timestamp}>
-        <span className="text-[10px] uppercase tracking-wider font-semibold text-vscode-charts-orange px-1.5 py-0.5 rounded border border-vscode-charts-orange/30 bg-vscode-charts-orange/10 ml-1.5 select-none">
-          Queued
-        </span>
+        {isQueue && (
+          <span className="text-[10px] uppercase tracking-wider font-semibold text-vscode-charts-orange px-1.5 py-0.5 rounded border border-vscode-charts-orange/30 bg-vscode-charts-orange/10 ml-1.5 select-none">
+            Queued
+          </span>
+        )}
       </MessageHeader>
 
       {isEditing ? (
@@ -91,33 +94,18 @@ export const QueueMessage: FC<QueueMessageProps> = ({ message, search }) => {
         <div className="message-surface whitespace-pre-wrap leading-normal select-text">
           <TokenizedText text={message.text} search={search} />
           <AttachmentRow attachments={message.attachments} />
-          <div className="flex justify-end gap-3.5 mt-3 pt-2.5 border-t border-vscode-panel-border/50 text-xs select-none">
-            <button onClick={() => setDraft(message.text)} className="text-button text-vscode-textLink-foreground hover:underline">
-              <Pencil size={12} /> Edit
-            </button>
-            <button onClick={handleRemove} className="text-button text-vscode-errorForeground hover:underline">
-              <Trash2 size={12} /> Remove
-            </button>
-          </div>
+          {isQueue && (
+            <div className="flex justify-end gap-3.5 mt-3 pt-2.5 border-t border-vscode-panel-border/50 text-xs select-none">
+              <button onClick={() => setDraft(message.text)} className="text-button text-vscode-textLink-foreground hover:underline">
+                <Pencil size={12} /> Edit
+              </button>
+              <button onClick={handleRemove} className="text-button text-vscode-errorForeground hover:underline">
+                <Trash2 size={12} /> Remove
+              </button>
+            </div>
+          )}
         </div>
       )}
-    </div>
-  );
-};
-
-interface UserMessageProps {
-  readonly message: UserChatMessage;
-  readonly search?: SearchContext;
-}
-
-export const UserMessage: FC<UserMessageProps> = ({ message, search }) => {
-  return (
-    <div className="group flex flex-col gap-1">
-      <MessageHeader icon={<User size={14} className="text-vscode-focusBorder shrink-0" />} title="Ask" timestamp={message.timestamp} />
-      <div className="message-surface whitespace-pre-wrap leading-normal select-text">
-        <TokenizedText text={message.text} search={search} />
-        <AttachmentRow attachments={message.attachments} />
-      </div>
     </div>
   );
 };

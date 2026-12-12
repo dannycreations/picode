@@ -1,6 +1,6 @@
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
-export type { ModelThinkingLevel } from '@earendil-works/pi-ai';
+export type ModelThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface ActiveTaskState extends StatsData {
   readonly id: string;

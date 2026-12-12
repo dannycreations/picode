@@ -152,10 +152,9 @@ export function matchCommits(commits: readonly CommitItem[], query: string): Com
 
 export async function searchCommits(query: string, cwd: string): Promise<CommitItem[]> {
   try {
-    const root = await getGitRoot(cwd);
-    if (!root) return [];
-
-    const output = await execGit(root, ['log', `--max-count=${COMMIT_SEARCH_WINDOW}`, ...LOG_ARGUMENTS]);
+    // `git log` finds the repository from any subdirectory, so no root
+    // lookup (and its extra process) is needed before listing commits.
+    const output = await execGit(cwd, ['log', `--max-count=${COMMIT_SEARCH_WINDOW}`, ...LOG_ARGUMENTS]);
     return matchCommits(parseGitLog(output), query);
   } catch (err) {
     // An empty list is what the picker renders either way, so the reason has to

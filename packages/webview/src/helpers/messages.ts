@@ -6,7 +6,7 @@ import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
 const COMMAND_OUTPUT_PREVIEW_LIMIT = 100_000;
 
-export function insertIndexAboveQueue(messages: readonly ChatMessage[]): number {
+function insertIndexAboveQueue(messages: readonly ChatMessage[]): number {
   const index = messages.findIndex((message) => message.sender === 'queue');
   return index === -1 ? messages.length : index;
 }
@@ -434,6 +434,7 @@ interface ChatRenderModel {
   readonly oldTodosById: ReadonlyMap<string, TodoItem[]>;
   readonly hasApproval: boolean;
   readonly latestTodos: TodoItem[] | undefined;
+  readonly pendingQuestion: ChatMessage | undefined;
 }
 
 export function buildChatRenderModel(messages: ReadonlyArray<ChatMessage>): ChatRenderModel {
@@ -442,12 +443,19 @@ export function buildChatRenderModel(messages: ReadonlyArray<ChatMessage>): Chat
   let previousTodos: TodoItem[] | undefined;
   let latestTodos: TodoItem[] | undefined;
   let hasApproval = false;
+  let pendingQuestion: ChatMessage | undefined;
 
   for (const message of messages) {
     // The approval state and the checklist belong to the whole transcript, not
     // to the rows that happen to be on screen.
     if (message.sender === 'tool' || message.sender === 'assistant' || message.sender === 'api_request') {
       if (message.toolStatus === 'approval') hasApproval = true;
+    }
+
+    // The latest unanswered question owns the composer; tracking it here
+    // keeps one scan instead of a second backward walk per streamed token.
+    if (message.sender === 'tool' && message.toolName === 'ask_question' && message.toolStatus === 'running') {
+      pendingQuestion = message;
     }
 
     // Every update_todo row needs the checklist that was in effect before it,
@@ -463,5 +471,5 @@ export function buildChatRenderModel(messages: ReadonlyArray<ChatMessage>): Chat
     visible.push(message);
   }
 
-  return { renderItems: groupToolMessages(visible), oldTodosById, hasApproval, latestTodos };
+  return { renderItems: groupToolMessages(visible), oldTodosById, hasApproval, latestTodos, pendingQuestion };
 }

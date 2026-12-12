@@ -452,7 +452,7 @@ describe('sub-agent session', () => {
   });
 
   it('shows the sub-agent session instead of the task that delegated the work', () => {
-    expect(useChatStore.getState().view).toBe('subagent');
+    expect(useChatStore.getState().view).toBe('chat');
     expect(useChatStore.getState().subagent?.toolCallId).toBe('call-1');
   });
 
