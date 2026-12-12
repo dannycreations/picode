@@ -1,11 +1,11 @@
 import { relative, resolve } from 'node:path';
 import { contentText } from '@earendil-works/pi-ai';
-import { createAgentSessionFromServices, SessionManager } from '@earendil-works/pi-coding-agent';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 
 import { SUBAGENT_MUTATION_RULES, SUBAGENT_PROMPT } from '@pi-code/extension/core/prompt';
-import { applySessionOverrides, readModelSelection, readThinkingLevel } from '@pi-code/extension/core/settings';
-import { attachLiveSubagentSession, unregisterLiveSubagent } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
-import { createAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
+import { readModelSelection, readThinkingLevel } from '@pi-code/extension/core/settings';
+import { attachLiveSubagentSession, unregisterLiveSubagent, ZERO_SUBAGENT_USAGE } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { buildSession } from '@pi-code/extension/structures/agent-runtime/session';
 import { sumUsages } from '@pi-code/extension/structures/chat-session/session';
 import { CORE_TOOLS, subagentTools } from '@pi-code/extension/structures/tool-call';
 import { createIsolatedWorktree, integrateIsolatedWorktree, removeWorktreeDirectory, withWorktreeLock } from '@pi-code/extension/utilities/worktree';
@@ -174,23 +174,18 @@ async function createChildSession(
 ): Promise<AgentSession> {
   // Services are cached per workspace, so a child session reuses the parent's
   // model runtime, credentials, and tool policy extension instead of rebuilding
-  // them. Only the transcript is separate, which is the point of delegation.
-  const services = await createAgentResources(cwd);
-
-  const { session } = await createAgentSessionFromServices({
-    services,
-    // In memory keeps sub-agent out of the session history: the parent
-    // transcript already records the delegation and its result.
-    sessionManager: SessionManager.inMemory(cwd),
-    tools: [...tools],
-    customTools: CORE_TOOLS.filter((tool) => (tools as readonly string[]).includes(tool.name)),
-  });
+  // them. Only the transcript is separate, which is the point of delegation,
+  // and it stays in memory for the same reason.
+  const allowed = new Set<string>(tools);
+  const { session, services } = await buildSession(
+    cwd,
+    SessionManager.inMemory(cwd),
+    CORE_TOOLS.filter((tool) => allowed.has(tool.name)),
+  );
 
   // The registry keeps the session reachable after this run ends, so the user
   // can open the sub-agent's own transcript the way they open a task.
   attachLiveSubagentSession(toolCallId, session);
-
-  applySessionOverrides(session);
 
   await applyDelegationSettings(session, services.modelRuntime, inheritedModel);
 
@@ -207,7 +202,7 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
   const failure = (error: string): SubagentOutcome => ({
     text: '',
     steps: '',
-    usage: emptyUsage(),
+    usage: ZERO_SUBAGENT_USAGE,
     error,
     duration: elapsedSeconds(startTime),
   });
@@ -321,8 +316,4 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
     }
     release();
   }
-}
-
-function emptyUsage(): SubagentUsage {
-  return { turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 };
 }

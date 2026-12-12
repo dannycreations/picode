@@ -3,13 +3,13 @@ import { commands, Disposable, ProgressLocation, window } from 'vscode';
 
 import { COMMIT_MESSAGE_PROMPT } from '@pi-code/extension/core/prompt';
 import { readModelSelection, readThinkingLevel } from '@pi-code/extension/core/settings';
-import { completeAndExtract, resolveCompletionModel } from '@pi-code/extension/structures/agent-runtime/helpers/complete';
-import { buildGitContext, resolveDiffCharBudget } from '@pi-code/extension/structures/commit-message/diff-context';
-import { getGitChanges, getGitDiffContext } from '@pi-code/extension/structures/commit-message/git';
+import { completeWithModel, resolveCompletionTarget } from '@pi-code/extension/structures/agent-runtime/helpers/complete';
+import { buildGitContext, getGitChanges, getGitDiffContext, resolveDiffByteBudget } from '@pi-code/extension/structures/commit-message/git';
 import { getGitRepository } from '@pi-code/extension/utilities/git';
 import { getWorkspaceUri, reportError } from '@pi-code/extension/utilities/vscode';
 import { COMMAND_IDS } from '@pi-code/shared/core/constants';
 import { logger } from '@pi-code/shared/core/logger';
+import { setBounded } from '@pi-code/shared/utilities/common';
 import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
 
 import type { Uri } from 'vscode';
@@ -20,6 +20,7 @@ interface ScmRequest {
   readonly rootUri?: Uri;
 }
 
+const REGENERATION_MEMORY_LIMIT = 8;
 const activeGenerations = new Map<string, AbortController>();
 const lastUserMessages = new Map<string, string>();
 const lastGeneratedMessages = new Map<string, string>();
@@ -69,7 +70,7 @@ function resolveRegeneration(cwd: string, userMessage: string): { userContext: s
   const isRegeneration = Boolean(previousGenerated && userMessage.trim() === previousGenerated.trim());
 
   if (!isRegeneration) {
-    lastUserMessages.set(cwd, userMessage);
+    setBounded(lastUserMessages, cwd, userMessage, REGENERATION_MEMORY_LIMIT);
     lastGeneratedMessages.delete(cwd);
     return { userContext: userMessage, rejectedMessage: '' };
   }
@@ -93,27 +94,22 @@ async function generateAndApply(
 ): Promise<void> {
   const cwd = repo.rootUri.fsPath;
   // Budget the diff against the very model that will answer, so a large change
-  // set can never push the one-shot prompt past its context window.
-  const model = await resolveCompletionModel(cwd, readModelSelection('commitMessageModel'));
+  // set can never push the one-shot prompt past its context window. Resolve
+  // that model once and complete with it directly.
+  const { runtime, model } = await resolveCompletionTarget(cwd, readModelSelection('commitMessageModel'));
   const basePromptTokens = estimateTextTokens(buildPrompt('', userContext, rejectedMessage));
-  const diffCharBudget = resolveDiffCharBudget(model.contextWindow, basePromptTokens, model.maxTokens);
-  logger.debug(`Resolved diff context budget (characters: ${diffCharBudget}).`);
+  const diffByteBudget = resolveDiffByteBudget(model.contextWindow, basePromptTokens, model.maxTokens);
+  logger.debug(`Resolved diff context budget (bytes: ${diffByteBudget}).`);
 
   logger.debug('Generating diff and repo context...');
   const diff = await getGitDiffContext(repo, changes, useStaged);
   logger.debug(`Generated diff context (character length: ${diff.length})`);
 
-  const gitContext = buildGitContext(diff, changes, useStaged, diffCharBudget);
+  const gitContext = buildGitContext(diff, changes, useStaged, diffByteBudget);
   const prompt = buildPrompt(gitContext, userContext, rejectedMessage);
   logger.debug(`Fully assembled prompt (character length: ${prompt.length})`);
 
-  const cleanMessage = await completeAndExtract(
-    cwd,
-    prompt,
-    signal,
-    readModelSelection('commitMessageModel'),
-    readThinkingLevel('commitMessageThinkingLevel'),
-  );
+  const cleanMessage = await completeWithModel(runtime, model, prompt, signal, readThinkingLevel('commitMessageThinkingLevel'));
   logger.debug(`Extracted commit message: ${cleanMessage}`);
   if (signal.aborted) {
     throw new Error('Commit message generation cancelled.');
@@ -123,7 +119,7 @@ async function generateAndApply(
   }
 
   repo.inputBox.value = cleanMessage;
-  lastGeneratedMessages.set(cwd, cleanMessage);
+  setBounded(lastGeneratedMessages, cwd, cleanMessage, REGENERATION_MEMORY_LIMIT);
   logger.info('Updated inputBox value successfully.');
 }
 

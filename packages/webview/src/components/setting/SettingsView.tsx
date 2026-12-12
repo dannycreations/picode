@@ -1,8 +1,8 @@
 import { cn } from 'cn';
 import { ArrowLeft, Search, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { getRootFieldKeys, isFieldVisible, SETTINGS_TABS } from '@pi-code/webview/components/setting/core/fields';
+import { getRootFieldKeys, getVisibleFieldKeys, SETTINGS_TABS } from '@pi-code/webview/components/setting/core/fields';
 import { SettingControl } from '@pi-code/webview/components/setting/fields/SettingControl';
 import { useResponsive } from '@pi-code/webview/components/setting/hooks/useResponsive';
 import { useSetting } from '@pi-code/webview/components/setting/hooks/useSetting';
@@ -18,10 +18,6 @@ interface SettingsViewProps {
   readonly onDone: () => void;
 }
 
-function tabHasMatch(tabId: SettingsTabId, searchQuery: string): boolean {
-  return getRootFieldKeys(tabId).some((key) => isFieldVisible(key, searchQuery));
-}
-
 export const SettingsView: FC<SettingsViewProps> = ({ settings, onDone }) => {
   const [selectedTab, setActiveTab] = useState(SETTINGS_TABS[0]);
   const [isDiscardDialogShow, setDiscardDialogShow] = useState(false);
@@ -32,10 +28,15 @@ export const SettingsView: FC<SettingsViewProps> = ({ settings, onDone }) => {
 
   const { containerRef, isCollapsed, shouldAnimate } = useResponsive();
 
+  // Visibility for the whole tree is settled once per query;
+  // tabs and controls just read the set.
+  const visibleKeys = useMemo(() => getVisibleFieldKeys(searchQuery), [searchQuery]);
+  const tabHasMatch = (tabId: SettingsTabId): boolean => getRootFieldKeys(tabId).some((key) => visibleKeys.has(key));
+
   // While searching, a tab with no matches is never shown: the first tab that
   // matches takes over until the query clears and the selection applies again.
-  const firstMatchingTab = searchQuery.trim() ? SETTINGS_TABS.find((tab) => tabHasMatch(tab.id, searchQuery)) : undefined;
-  const activeTab = firstMatchingTab && !tabHasMatch(selectedTab.id, searchQuery) ? firstMatchingTab : selectedTab;
+  const firstMatchingTab = searchQuery.trim() ? SETTINGS_TABS.find((tab) => tabHasMatch(tab.id)) : undefined;
+  const activeTab = firstMatchingTab && !tabHasMatch(selectedTab.id) ? firstMatchingTab : selectedTab;
 
   const checkUnsavedChanges = (proceed: () => void) => {
     if (isChangeDetected) {
@@ -45,7 +46,7 @@ export const SettingsView: FC<SettingsViewProps> = ({ settings, onDone }) => {
     }
   };
 
-  const visibleRootKeys = getRootFieldKeys(activeTab.id).filter((key) => isFieldVisible(key, searchQuery));
+  const visibleRootKeys = getRootFieldKeys(activeTab.id).filter((key) => visibleKeys.has(key));
 
   return (
     <div ref={containerRef} className="flex flex-col h-full bg-vscode-sideBar-background text-vscode-foreground select-none overflow-hidden">
@@ -123,7 +124,7 @@ export const SettingsView: FC<SettingsViewProps> = ({ settings, onDone }) => {
           {SETTINGS_TABS.map((tab) => {
             const TabIcon = tab.icon;
             const isActive = tab.id === activeTab.id;
-            const hasMatch = tabHasMatch(tab.id, searchQuery);
+            const hasMatch = tabHasMatch(tab.id);
             return (
               <Tooltip key={tab.id} content={tab.label} side="right" disabled={!isCollapsed}>
                 <button
@@ -157,7 +158,7 @@ export const SettingsView: FC<SettingsViewProps> = ({ settings, onDone }) => {
           <div className="flex flex-col gap-5 px-5 py-2">
             {visibleRootKeys.length > 0 ? (
               visibleRootKeys.map((key) => (
-                <SettingControl key={key} settingKey={key} draftSettings={draftSettings} onChange={handleFieldChange} searchQuery={searchQuery} />
+                <SettingControl key={key} settingKey={key} draftSettings={draftSettings} onChange={handleFieldChange} visibleKeys={visibleKeys} />
               ))
             ) : (
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center">

@@ -1,3 +1,7 @@
+import { DEFAULT_CONTEXT_LIMIT, isWindowsAbsolutePath, normalizeSeparators } from '@pi-code/shared/utilities/common';
+
+import type { ActiveTaskState, ChatMessage, ModelThinkingLevel, StatsData } from '@pi-code/shared/core/types';
+
 const TIME_AGO = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const TIME_DIVISIONS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 60 * 60 * 24 * 365],
@@ -52,4 +56,44 @@ export function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+}
+
+const EMPTY_STATS: StatsData = {
+  tokensIn: 0,
+  tokensOut: 0,
+  cacheWrites: 0,
+  cacheReads: 0,
+  totalCost: 0,
+  contextTokens: 0,
+  contextLimit: DEFAULT_CONTEXT_LIMIT,
+};
+
+export function createActiveTask(id: string, title: string, messages: ChatMessage[]): ActiveTaskState {
+  return { id, title, messages, ...EMPTY_STATS };
+}
+
+export function resolveThinkingLevel(
+  levels: readonly ModelThinkingLevel[],
+  preferred: ModelThinkingLevel | null | undefined,
+): ModelThinkingLevel | null {
+  if (preferred && levels.includes(preferred)) return preferred;
+  if (levels.length === 0) return null;
+  if (levels.includes('medium')) return 'medium';
+  return levels.find((level) => level !== 'off') ?? levels[0];
+}
+
+function startsWithFold(haystack: string, needle: string): boolean {
+  return haystack.length >= needle.length && haystack.slice(0, needle.length).toLowerCase() === needle.toLowerCase();
+}
+
+export function relativeToWorkspace(path: string, root: string): string {
+  const normPath = normalizeSeparators(path);
+  const normRoot = normalizeSeparators(root).replace(/\/+$/, '');
+  if (normRoot === '') return path;
+
+  const caseInsensitive = isWindowsAbsolutePath(normRoot);
+  const rootWithSlash = `${normRoot}/`;
+  const inside = caseInsensitive ? startsWithFold(normPath, rootWithSlash) : normPath.startsWith(rootWithSlash);
+
+  return inside ? normPath.slice(rootWithSlash.length) : path;
 }

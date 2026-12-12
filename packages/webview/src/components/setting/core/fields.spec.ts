@@ -4,7 +4,7 @@ import { getSettingSpec, SETTING_KEYS } from '@pi-code/shared/core/settings';
 import {
   getChildFieldKeys,
   getRootFieldKeys,
-  isFieldVisible,
+  getVisibleFieldKeys,
   matchesQuery,
   SETTING_FIELDS,
   SETTINGS_TABS,
@@ -50,7 +50,7 @@ describe('setting fields', () => {
   describe('search query matching', () => {
     it('matches empty query correctly', () => {
       expect(matchesQuery('enableTodoTool', '')).toBe(true);
-      expect(isFieldVisible('enableTodoTool', '')).toBe(true);
+      expect(getVisibleFieldKeys('').has('enableTodoTool')).toBe(true);
     });
 
     it('matches by key name, label, or description', () => {
@@ -67,10 +67,12 @@ describe('setting fields', () => {
     it('handles parent-child visibility nesting correctly', () => {
       // autoApproveRead is parent of autoApproveSkillReads, allowedReadPaths, deniedReadPaths
       // Searching for "Allowed Read Paths" should show child, and make parent visible too
-      expect(isFieldVisible('autoApproveRead', 'Allowed Read Paths')).toBe(true);
+      const childMatch = getVisibleFieldKeys('Allowed Read Paths');
+      expect(childMatch.has('allowedReadPaths')).toBe(true);
+      expect(childMatch.has('autoApproveRead')).toBe(true);
 
       // If parent matched, children are visible
-      expect(isFieldVisible('autoApproveSkillReads', 'Read Files', true)).toBe(true);
+      expect(getVisibleFieldKeys('Read Files').has('autoApproveSkillReads')).toBe(true);
     });
   });
 });

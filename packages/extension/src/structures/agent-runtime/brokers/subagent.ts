@@ -12,6 +12,8 @@ export interface SubagentUsage {
   readonly cost: number;
 }
 
+export const ZERO_SUBAGENT_USAGE: SubagentUsage = Object.freeze({ turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 });
+
 export interface LiveSubagent {
   readonly toolCallId: string;
   readonly description: string;
@@ -108,7 +110,7 @@ export function unregisterLiveSubagent(toolCallId: string): void {
 const childUsageBySession = new Map<string, SubagentUsage>();
 
 export function recordSubagentUsage(sessionId: string, usage: SubagentUsage): void {
-  const previous = childUsageBySession.get(sessionId) ?? { turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 };
+  const previous = childUsageBySession.get(sessionId) ?? ZERO_SUBAGENT_USAGE;
   childUsageBySession.set(sessionId, {
     turns: previous.turns + usage.turns,
     tokensIn: previous.tokensIn + usage.tokensIn,
@@ -118,12 +120,15 @@ export function recordSubagentUsage(sessionId: string, usage: SubagentUsage): vo
 }
 
 export function takeSubagentUsage(sessionId: string): SubagentUsage {
-  const usage = childUsageBySession.get(sessionId) ?? { turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 };
+  const usage = childUsageBySession.get(sessionId) ?? ZERO_SUBAGENT_USAGE;
   childUsageBySession.delete(sessionId);
   return usage;
 }
 
 export function releaseLiveSubagents(): void {
+  // Unfolded usage belongs to the session being torn down; keeping it would
+  // leak it into the next Runtime's header stats.
+  childUsageBySession.clear();
   if (liveSubagents.size === 0) return;
   for (const entry of liveSubagents.values()) {
     disposeEntry(entry);

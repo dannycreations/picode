@@ -60,48 +60,6 @@ export function hasCaretQuoteEscape(source: string): boolean {
   return false;
 }
 
-const MAX_REGEX_PATTERN_LENGTH = 256;
-const MAX_REGEX_INPUT_LENGTH = 8_192;
-
-const UNSAFE_REGEX_PATTERNS: readonly RegExp[] = [
-  // Lookahead / lookbehind.
-  /\(\?[=!<]/,
-  // Backreferences.
-  /\\[1-9][0-9]*/,
-  // Recursive / subroutine-style constructs.
-  /\(\?(?:R|[+-]R|[0-9]+)\)/i,
-  // A quantifier immediately followed by another quantifier.
-  /(?:[+*?]|\{[0-9]+(?:,[0-9]*)?\})\s*(?:[+*?]|\{[0-9]+(?:,[0-9]*)?\})/,
-  // A quantified group containing another quantifier, such as (a+)+ or (.*)+. This is intentionally conservative.
-  /\((?:[^()\\]|\\.)*(?:[+*?]|\{[0-9]+(?:,[0-9]*)?\})(?:[^()\\]|\\.)*\)(?:[+*?]|\{[0-9]+(?:,[0-9]*)?\})/,
-  // Ambiguous alternation under repetition, such as (a|aa)+.
-  /\((?:[^()\\|]|\\.)*\|(?:[^()\\|]|\\.)*\)(?:[+*?]|\{[0-9]+(?:,[0-9]*)?\})/,
-];
-
-function isRegexPattern(pattern: string): boolean {
-  return pattern.length >= 3 && pattern.startsWith('/') && pattern.endsWith('/');
-}
-
-function regexSource(pattern: string): string {
-  return pattern.slice(1, -1);
-}
-
-function isSafeRegexPattern(source: string): boolean {
-  if (!source || source.length > MAX_REGEX_PATTERN_LENGTH) {
-    return false;
-  }
-  return !UNSAFE_REGEX_PATTERNS.some((pattern) => pattern.test(source));
-}
-
-function matchesRegexPattern(source: string, candidate: string): boolean {
-  if (candidate.length > MAX_REGEX_INPUT_LENGTH || !isSafeRegexPattern(source)) return false;
-  try {
-    return new RegExp(source, 'i').test(candidate);
-  } catch {
-    return false;
-  }
-}
-
 export function matchesGlob(pattern: string, filePath: string): boolean {
   if (!pattern || !filePath) return false;
   return minimatch(normalizeSeparators(filePath), pattern, { nocase: true, dot: true });
@@ -147,23 +105,11 @@ function pathForms(filePath: string, absoluteFile: string | undefined, insideRel
   };
 }
 
-function matchesPathRegex(source: string, forms: PathForms): boolean {
-  const candidates = [forms.normalizedFilePath, forms.normalizedRelative, forms.comparableAbsolute];
-  for (const candidate of candidates) {
-    if (candidate === undefined) continue;
-    if (matchesRegexPattern(source, candidate)) return true;
-  }
-  return false;
-}
-
-function matchesPathForms(pattern: string, forms: PathForms): boolean {
+function matchesPathForms(pattern: string, forms: PathForms, normalized?: NormalizedPattern): boolean {
   if (!pattern) return false;
   if (pattern === '*') return true;
-  if (isRegexPattern(pattern)) {
-    return matchesPathRegex(regexSource(pattern), forms);
-  }
 
-  const { comparable, isAbsolute } = normalizePatternForPathMatch(pattern);
+  const { comparable, isAbsolute } = normalized ?? normalizePatternForPathMatch(pattern);
   if (isAbsolute) {
     return forms.comparableAbsolute !== undefined && matchesGlob(comparable, forms.comparableAbsolute);
   }
@@ -173,8 +119,8 @@ function matchesPathForms(pattern: string, forms: PathForms): boolean {
   return forms.normalizedRelative !== undefined && matchesGlob(comparable, forms.normalizedRelative);
 }
 
-function matchesResolvedSegments(pattern: string, forms: PathForms): boolean {
-  const { comparable, isAbsolute } = normalizePatternForPathMatch(pattern);
+function matchesResolvedSegments(normalized: NormalizedPattern, forms: PathForms): boolean {
+  const { comparable, isAbsolute } = normalized;
   if (isAbsolute) return false;
 
   const segments = forms.segments;
@@ -201,8 +147,9 @@ export function resolveFileLocation(cwd: string | undefined, filePath: string): 
 }
 
 function isPathDenied(pattern: string, forms: PathForms): boolean {
-  if (matchesPathForms(pattern, forms)) return true;
-  return !isRegexPattern(pattern) && forms.absoluteFile !== undefined && matchesResolvedSegments(pattern, forms);
+  const normalized = normalizePatternForPathMatch(pattern);
+  if (matchesPathForms(pattern, forms, normalized)) return true;
+  return forms.absoluteFile !== undefined && matchesResolvedSegments(normalized, forms);
 }
 
 function decidePathAction(location: FileLocation, allowedPatterns: readonly string[], deniedPatterns: readonly string[]): ApprovalDecision['action'] {
@@ -231,11 +178,8 @@ export function resolvePathAction(
   return approveEnabled ? decision : 'confirm';
 }
 
-function matchesCommandPattern(pattern: string, command: string, commandLower: string): boolean {
+function matchesCommandPattern(pattern: string, commandLower: string): boolean {
   if (pattern === '*') return true;
-  if (isRegexPattern(pattern)) {
-    return matchesRegexPattern(regexSource(pattern), command);
-  }
 
   const pLower = pattern.toLowerCase();
   if (pLower === commandLower) return true;
@@ -258,8 +202,8 @@ function getSingleCommandDecision(
   if (!trimmedCmd) return 'approve';
 
   const commandLower = trimmedCmd.toLowerCase();
-  if (deniedPatterns.some((pattern) => matchesCommandPattern(pattern, trimmedCmd, commandLower))) return 'deny';
-  if (allowedPatterns.some((pattern) => matchesCommandPattern(pattern, trimmedCmd, commandLower))) return 'approve';
+  if (deniedPatterns.some((pattern) => matchesCommandPattern(pattern, commandLower))) return 'deny';
+  if (allowedPatterns.some((pattern) => matchesCommandPattern(pattern, commandLower))) return 'approve';
   return 'confirm';
 }
 
@@ -277,7 +221,7 @@ function matchesDeniedCommandWord(pattern: string, tokens: readonly string[]): b
     // through its file name.
     if (fileName && fileName !== normalized) forms.push(fileName);
   }
-  return forms.some((form) => matchesCommandPattern(pattern, form, form.toLowerCase()));
+  return forms.some((form) => matchesCommandPattern(pattern, form.toLowerCase()));
 }
 
 function evaluateSubCommand(

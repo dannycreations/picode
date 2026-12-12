@@ -2,7 +2,7 @@ import { formatThrownValue } from '@earendil-works/pi-ai';
 import { Uri, window, workspace } from 'vscode';
 
 import { getSettingsManager, writeAppSettings } from '@pi-code/extension/core/settings';
-import { approveApproval, denyApproval } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
+import { resolveApproval } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
 import { answerQuestion } from '@pi-code/extension/structures/agent-runtime/brokers/question';
 import { abortToolCall } from '@pi-code/extension/structures/agent-runtime/brokers/tool-call';
 import { createAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
@@ -16,8 +16,8 @@ import {
   refreshModelCatalog,
   streamHistory,
 } from '@pi-code/extension/structures/agent-webview/session';
-import { searchCommits } from '@pi-code/extension/utilities/commit';
 import { searchWorkspaceFiles } from '@pi-code/extension/utilities/fs';
+import { searchCommits } from '@pi-code/extension/utilities/git';
 import { getWorkspaceCwd, setSelectedWorkspace } from '@pi-code/extension/utilities/vscode';
 import { ACTIVE_TASK_ID } from '@pi-code/shared/core/constants';
 import { logger } from '@pi-code/shared/core/logger';
@@ -182,8 +182,7 @@ const HANDLER_MAP: HandlerMap = {
     await ctx.runtime.continueTask(msg.path || '');
   },
   tool_response: (msg) => {
-    if (msg.approved) approveApproval(msg.approval_id);
-    else denyApproval(msg.approval_id);
+    resolveApproval(msg.approval_id, msg.approved);
   },
   question_response: (msg) => answerQuestion(msg.question_id, msg.text, msg.attachments),
   cancel_task: async (_, ctx) => {

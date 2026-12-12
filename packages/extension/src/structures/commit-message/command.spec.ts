@@ -14,8 +14,8 @@ const mocks = vi.hoisted(() => ({
   reportError: vi.fn(),
   getGitChanges: vi.fn(),
   getGitDiffContext: vi.fn(),
-  completeAndExtract: vi.fn(),
-  resolveCompletionModel: vi.fn(),
+  completeWithModel: vi.fn(),
+  resolveCompletionTarget: vi.fn(),
 }));
 
 vi.mock('vscode', () => ({
@@ -48,14 +48,14 @@ vi.mock('vscode', () => ({
 vi.mock('@pi-code/extension/core/prompt', () => ({ COMMIT_MESSAGE_PROMPT: 'PROMPT' }));
 
 vi.mock('@pi-code/extension/structures/agent-runtime/helpers/complete', () => ({
-  completeAndExtract: mocks.completeAndExtract,
-  resolveCompletionModel: mocks.resolveCompletionModel,
+  completeWithModel: mocks.completeWithModel,
+  resolveCompletionTarget: mocks.resolveCompletionTarget,
 }));
 
-vi.mock('@pi-code/extension/structures/commit-message/git', () => ({
-  getGitChanges: mocks.getGitChanges,
-  getGitDiffContext: mocks.getGitDiffContext,
-}));
+vi.mock('@pi-code/extension/structures/commit-message/git', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@pi-code/extension/structures/commit-message/git')>();
+  return { ...actual, getGitChanges: mocks.getGitChanges, getGitDiffContext: mocks.getGitDiffContext };
+});
 
 vi.mock('@pi-code/extension/utilities/git', () => ({ getGitRepository: mocks.getGitRepository }));
 
@@ -88,8 +88,8 @@ beforeEach(() => {
     useStaged: false,
   });
   mocks.getGitDiffContext.mockResolvedValue('');
-  mocks.resolveCompletionModel.mockResolvedValue({ contextWindow: 200_000, maxTokens: 4096 });
-  mocks.completeAndExtract.mockResolvedValue('feat: add widget');
+  mocks.resolveCompletionTarget.mockResolvedValue({ runtime: {}, model: { contextWindow: 200_000, maxTokens: 4096 } });
+  mocks.completeWithModel.mockResolvedValue('feat: add widget');
   mocks.withProgress.mockImplementation(async (_options: unknown, callback: (progress: unknown, token: unknown) => Promise<unknown>) =>
     callback({}, { onCancellationRequested: vi.fn() }),
   );
@@ -118,7 +118,7 @@ function contextKeyCalls(): Array<[string, boolean]> {
 describe('generate commit message cancellation', () => {
   it('applies the generated message and toggles the generating context key', async () => {
     const gate = deferred<string>();
-    mocks.completeAndExtract.mockReturnValue(gate.promise);
+    mocks.completeWithModel.mockReturnValue(gate.promise);
 
     const running = generate(undefined);
     gate.resolve('feat: add widget');
@@ -135,14 +135,14 @@ describe('generate commit message cancellation', () => {
 
   it('ignores a second request while a generation is already running', async () => {
     const gate = deferred<string>();
-    mocks.completeAndExtract.mockReturnValue(gate.promise);
+    mocks.completeWithModel.mockReturnValue(gate.promise);
 
     const first = generate(undefined);
     await flushTasks();
 
     await generate(undefined);
 
-    expect(mocks.completeAndExtract).toHaveBeenCalledTimes(1);
+    expect(mocks.completeWithModel).toHaveBeenCalledTimes(1);
 
     gate.resolve('feat: done');
     await first;
@@ -152,7 +152,7 @@ describe('generate commit message cancellation', () => {
 
   it('discards an in-flight result when cancelled and returns to idle state', async () => {
     const gate = deferred<string>();
-    mocks.completeAndExtract.mockReturnValue(gate.promise);
+    mocks.completeWithModel.mockReturnValue(gate.promise);
 
     const running = generate(undefined);
     await flushTasks();
@@ -175,11 +175,11 @@ describe('generate commit message cancellation', () => {
   it('bounds an oversized diff to the model context budget while keeping all changed files', async () => {
     const hugeDiff = Array.from({ length: 200 }, (_, index) => `diff --git a/file${index}.ts b/file${index}.ts\n+${'x'.repeat(500)}`).join('\n');
     mocks.getGitDiffContext.mockResolvedValue(hugeDiff);
-    mocks.resolveCompletionModel.mockResolvedValue({ contextWindow: 4_096, maxTokens: 256 });
+    mocks.resolveCompletionTarget.mockResolvedValue({ runtime: {}, model: { contextWindow: 4_096, maxTokens: 256 } });
 
     await generate(undefined);
 
-    const prompt = mocks.completeAndExtract.mock.calls[0]?.[1] as string;
+    const prompt = mocks.completeWithModel.mock.calls[0]?.[2] as string;
     expect(prompt).toContain('## Changed Files');
     expect(prompt).toContain('a.ts');
     expect(prompt).toContain('diff truncated');

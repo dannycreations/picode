@@ -4,7 +4,7 @@ import { logger } from '@pi-code/shared/core/logger';
 
 import type { BundledLanguage, Highlighter } from 'shiki';
 
-type ExtendedLanguage = BundledLanguage | 'txt';
+export type ExtendedLanguage = BundledLanguage | 'txt';
 
 const warnedLanguages = new Set<string>();
 
@@ -54,31 +54,30 @@ async function initialize(): Promise<Highlighter> {
   return initPromise;
 }
 
-export async function getHighlighter(language?: string): Promise<Highlighter> {
+export async function getHighlighter(language: ExtendedLanguage): Promise<Highlighter> {
   try {
     const highlighter = await initialize();
-    const targetLang = normalizeLanguage(language);
 
-    if (loadedLanguages.has(targetLang)) {
+    if (loadedLanguages.has(language)) {
       return highlighter;
     }
 
-    let loadPromise = pendingLanguageLoads.get(targetLang);
+    let loadPromise = pendingLanguageLoads.get(language);
 
     if (!loadPromise) {
       loadPromise = (async () => {
         try {
-          await highlighter.loadLanguage(targetLang as BundledLanguage);
-          loadedLanguages.add(targetLang);
+          await highlighter.loadLanguage(language as BundledLanguage);
+          loadedLanguages.add(language);
         } catch (error) {
-          logger.error(`Failed to load language '${targetLang}':`, error);
+          logger.error(`Failed to load language '${language}':`, error);
           throw error;
         } finally {
-          pendingLanguageLoads.delete(targetLang);
+          pendingLanguageLoads.delete(language);
         }
       })();
 
-      pendingLanguageLoads.set(targetLang, loadPromise);
+      pendingLanguageLoads.set(language, loadPromise);
     }
 
     await loadPromise;

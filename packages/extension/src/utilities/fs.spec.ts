@@ -166,7 +166,6 @@ describe('isBinaryFile', () => {
 
   it('only inspects the leading sample', async () => {
     await expect(isBinaryFile(lateNullFile)).resolves.toBe(false);
-    await expect(isBinaryFile(lateNullFile, 8000)).resolves.toBe(true);
   });
 
   it('propagates errors for unreadable paths', async () => {

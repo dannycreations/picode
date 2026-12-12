@@ -9,10 +9,8 @@ import {
   findReplaceableFailedRequest,
   hasVisibleOutput,
   parseTextAttachment,
-  relativeToWorkspace,
   remainingSeconds,
   resolveContextLimit,
-  resolveThinkingLevel,
   splitOnOccurrences,
   standardizePath,
   startsWithIgnoringLeadingWhitespace,
@@ -104,27 +102,6 @@ describe('remainingSeconds', () => {
   });
 });
 
-describe('resolveThinkingLevel', () => {
-  const levels = ['off', 'low', 'medium'] as const;
-
-  it('keeps the preferred level while the model supports it', () => {
-    expect(resolveThinkingLevel(levels, 'low')).toBe('low');
-  });
-
-  it('falls back when the preferred level is unsupported or absent', () => {
-    expect(resolveThinkingLevel(levels, 'high')).toBe('medium');
-    expect(resolveThinkingLevel(levels, null)).toBe('medium');
-  });
-
-  it('falls back to the first level when only "off" exists', () => {
-    expect(resolveThinkingLevel(['off'] as const, null)).toBe('off');
-  });
-
-  it('returns null for a model without thinking levels', () => {
-    expect(resolveThinkingLevel([], null)).toBeNull();
-  });
-});
-
 describe('resolveContextLimit', () => {
   it('uses the reported window when present', () => {
     expect(resolveContextLimit(40_000)).toBe(40_000);
@@ -186,36 +163,6 @@ describe('findReplaceableFailedRequest', () => {
       { id: 'a1', sender: 'assistant', text: '', timestamp: 2 },
     ];
     expect(findReplaceableFailedRequest(messages)).toBe(1);
-  });
-});
-
-describe('relativeToWorkspace', () => {
-  it('returns the path unchanged when no workspace root is known', () => {
-    expect(relativeToWorkspace('c:/abc/def/ghi/tes.txt', '')).toBe('c:/abc/def/ghi/tes.txt');
-  });
-
-  it('strips the workspace root to a relative label', () => {
-    expect(relativeToWorkspace('c:/abc/def/ghi/tes.txt', 'c:/abc/def')).toBe('ghi/tes.txt');
-  });
-
-  it('accepts a trailing slash on the workspace root', () => {
-    expect(relativeToWorkspace('c:/abc/def/ghi/tes.txt', 'c:/abc/def/')).toBe('ghi/tes.txt');
-  });
-
-  it('normalizes backslash roots and paths', () => {
-    expect(relativeToWorkspace('c:\\abc\\def\\ghi\\tes.txt', 'c:\\abc\\def')).toBe('ghi/tes.txt');
-  });
-
-  it('matches a Windows drive letter regardless of case', () => {
-    expect(relativeToWorkspace('C:/abc/def/ghi/tes.txt', 'c:/abc/def')).toBe('ghi/tes.txt');
-  });
-
-  it('leaves POSIX paths that differ only by case untouched', () => {
-    expect(relativeToWorkspace('/home/user/Project/file.ts', '/home/user/project')).toBe('/home/user/Project/file.ts');
-  });
-
-  it('leaves paths outside the workspace untouched', () => {
-    expect(relativeToWorkspace('c:/abc/other/file.ts', 'c:/abc/def')).toBe('c:/abc/other/file.ts');
   });
 });
 

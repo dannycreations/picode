@@ -3,11 +3,11 @@ import { create } from 'zustand';
 import { DEFAULT_APP_ID } from '@pi-code/shared/core/constants';
 import { logger } from '@pi-code/shared/core/logger';
 import { findModel, HISTORY_SCOPES } from '@pi-code/shared/core/protocol';
-import { elapsedSeconds, resolveThinkingLevel } from '@pi-code/shared/utilities/common';
+import { elapsedSeconds } from '@pi-code/shared/utilities/common';
 import {
   appendAssistantDelta,
   appendCommandOutput,
-  appendOnce,
+  appendNotice,
   deliverQueuedReplies,
   ignoreUnknownSubagent,
   insertIndexAboveQueue,
@@ -20,7 +20,9 @@ import {
   settlePendingTurns,
   startApiRequest,
   upsertToolRow,
+  withToolSections,
 } from '@pi-code/webview/helpers/messages';
+import { resolveThinkingLevel } from '@pi-code/webview/utilities/common';
 
 import type { RefObject } from 'react';
 import type { WebviewApi as InternalWebviewApi } from 'vscode-webview';
@@ -159,7 +161,7 @@ export const useChatStore = create<ChatState>((set, get) => {
   const messageHandlers: ExtensionMessageMap = {
     session_loaded: (msg) => {
       set((state) => ({
-        activeTask: msg.payload,
+        activeTask: { ...msg.payload, messages: withToolSections(msg.payload.messages) },
         isRunning: false,
         isCompacting: false,
         // A sub-agent session stays on screen; the task behind it is replaced.
@@ -360,7 +362,7 @@ export const useChatStore = create<ChatState>((set, get) => {
               ...task,
               // The notice belongs to the turn that failed, so it lands ahead of
               // the replies that are still queued.
-              messages: appendOnce(
+              messages: appendNotice(
                 settled,
                 {
                   id: crypto.randomUUID(),
@@ -470,7 +472,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
     subagent_session_opened: (msg) => {
       const { toolCallId, task, isRunning } = msg.payload;
-      set({ subagent: { toolCallId, task, isRunning }, view: 'subagent' });
+      set({ subagent: { toolCallId, task: { ...task, messages: withToolSections(task.messages) }, isRunning }, view: 'subagent' });
     },
     subagent_sessions: (msg) => {
       set({ openableSubagents: msg.payload.toolCallIds });

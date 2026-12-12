@@ -2,9 +2,9 @@ import { cn } from 'cn';
 import { ArrowRight, Check, ListChecks, SquareDashed } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getScrollIndex, getVisibleTodos } from '@pi-code/shared/utilities/todo';
 import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
+import { getScrollIndex, getVisibleTodos } from '@pi-code/webview/utilities/todo';
 
 import type { FC } from 'react';
 import type { TodoItem, TodoStatus } from '@pi-code/shared/utilities/todo';

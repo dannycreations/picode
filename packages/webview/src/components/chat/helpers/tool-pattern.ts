@@ -1,9 +1,9 @@
 import { parseCommand } from '@pi-code/shared/utilities/command';
 import { normalizeSeparators } from '@pi-code/shared/utilities/common';
-import { buildToolSections, getToolCommand, getToolFilePaths } from '@pi-code/shared/utilities/tool';
+import { buildToolSections, getToolCommand, getToolFilePaths } from '@pi-code/webview/utilities/tool';
 
 import type { AppSettings, SettingKey } from '@pi-code/shared/core/settings';
-import type { ToolChatMessage } from '@pi-code/shared/core/types';
+import type { ToolChatMessage, ToolSection } from '@pi-code/shared/core/types';
 
 const PATH_TOOL_KEYS: Readonly<Record<string, { readonly allow: SettingKey; readonly deny: SettingKey }>> = {
   read_file: { allow: 'allowedReadPaths', deny: 'deniedReadPaths' },
@@ -63,10 +63,15 @@ export function extractPathPatterns(filePath: string): readonly string[] {
   return dir ? [normalized, `${dir}/**`] : [normalized];
 }
 
-export function getToolPatternConfig(message: ToolChatMessage, settings: AppSettings | null): ToolPatternConfig | null {
-  // Loaded transcripts arrive without sections; derive them here as the
-  // render paths do instead of expecting the extension to prefill them.
-  const sections = message.toolSections ?? buildToolSections(message);
+export function getToolPatternConfig(
+  message: ToolChatMessage,
+  settings: AppSettings | null,
+  sections?: readonly ToolSection[],
+): ToolPatternConfig | null {
+  // Loaded transcripts arrive without sections; ingest builds them once, and
+  // ToolMessage passes its memoized copy so a settings change cannot trigger
+  // a rebuild. The fallback covers messages that never passed through ingest.
+  sections = sections ?? message.toolSections ?? buildToolSections(message);
 
   if (message.toolName === 'execute_command') {
     const commands: string[] = [];

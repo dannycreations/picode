@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { HistoryCard } from '@pi-code/webview/components/history/HistoryCard';
 import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
@@ -21,9 +21,9 @@ export const HistoryPreview: FC<HistoryPreviewProps> = ({ history, onSelectTask,
   // history identity keeps this from re-running on unrelated renders.
   const recentTasks = useMemo(() => [...history].sort((a, b) => b.timestamp - a.timestamp).slice(0, 3), [history]);
 
-  const handleDeleteSingle = useCallback((path: string) => {
+  const handleDeleteSingle = (path: string): void => {
     setDeleteConfirmPath(path);
-  }, []);
+  };
 
   return (
     <div className="flex flex-col gap-1 mt-4">

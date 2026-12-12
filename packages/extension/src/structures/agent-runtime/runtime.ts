@@ -14,8 +14,7 @@ import { appendHiddenMessage, appendUserTurn, textAttachmentBlocks } from '@pi-c
 import { initSessionHooks } from '@pi-code/extension/structures/agent-runtime/hooks';
 import { createAgentResources, invalidateAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
 import { createSession } from '@pi-code/extension/structures/agent-runtime/session';
-import { collectCommands } from '@pi-code/extension/structures/chat-command/command';
-import { injectResourceMessages } from '@pi-code/extension/structures/chat-command/invocation';
+import { collectCommands, injectResourceMessages } from '@pi-code/extension/structures/chat-command/invocation';
 import { expandMentions } from '@pi-code/extension/structures/chat-command/mention';
 import { getEnvironmentDetails } from '@pi-code/extension/structures/chat-session/environment';
 import { loadSessionTranscript, loadSubagentTranscript } from '@pi-code/extension/structures/chat-session/session';

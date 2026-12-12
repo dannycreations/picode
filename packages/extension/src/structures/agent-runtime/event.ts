@@ -190,13 +190,12 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
     }
 
     case 'agent_settled': {
+      // Sub-agent spend is recorded in memory only, so it never lands in the
+      // session file. Take it before the stats check so a stats failure on
+      // this settle cannot strand it for the next turn.
+      const child = takeSubagentUsage(session.sessionId);
       const stats = createStats(session);
       if (!stats) return { message: { type: 'agent_settled' }, apiRequestId };
-
-      // Sub-agent spend is in-memory only, so it never lands in the session
-      // file. Fold this turn's delegated usage into the header stats here,
-      // then clear it so the next turn accounts for its own runs.
-      const child = takeSubagentUsage(session.sessionId);
 
       return {
         message: {

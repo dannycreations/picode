@@ -3,7 +3,7 @@ import { resolvePath, withFileMutationQueue } from '@earendil-works/pi-coding-ag
 
 import { parseAttachments } from '@pi-code/extension/utilities/codec';
 
-import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
+import type { AgentToolResult, AgentToolUpdateCallback } from '@earendil-works/pi-coding-agent';
 import type { Attachment } from '@pi-code/shared/core/types';
 
 type EmptyDetails = Record<string, never>;
@@ -18,6 +18,21 @@ export function toolError<T = EmptyDetails>(text: string, details: T = {} as T):
 
 export function toolErrorFrom<T = EmptyDetails>(err: unknown, action: string): AgentToolResult<T> {
   return toolError<T>(`Error ${action}: ${formatThrownValue(err)}`);
+}
+
+export async function runTool<T>(
+  onUpdate: AgentToolUpdateCallback<T> | undefined,
+  action: string,
+  body: () => Promise<AgentToolResult<T>>,
+): Promise<AgentToolResult<T>> {
+  let result: AgentToolResult<T>;
+  try {
+    result = await body();
+  } catch (err) {
+    result = toolErrorFrom(err, action);
+  }
+  onUpdate?.(result);
+  return result;
 }
 
 export function runFileMutation(

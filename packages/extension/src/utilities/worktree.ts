@@ -1,6 +1,7 @@
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { uuidv7 } from '@earendil-works/pi-ai';
 
 import { execGit, getGitRoot } from '@pi-code/extension/utilities/git';
 import { logger } from '@pi-code/shared/core/logger';
@@ -80,7 +81,7 @@ export async function createIsolatedWorktree(baseCwd: string): Promise<IsolatedW
       logger.warn('Could not read uncommitted tracked changes; the isolated copy may start from HEAD.', err);
     }
     if (trackedDiff.trim().length > 0) {
-      const basePatchPath = join(tmpdir(), `pi-code-base-${Date.now()}-${Math.random().toString(36).slice(2)}.patch`);
+      const basePatchPath = join(tmpdir(), `pi-code-base-${uuidv7()}.patch`);
       await writeFile(basePatchPath, trackedDiff, 'utf8');
       try {
         await runGit(worktreePath, ['apply', '--3way', basePatchPath]);
@@ -133,7 +134,7 @@ export async function integrateIsolatedWorktree(worktree: IsolatedWorktree): Pro
     return { ok: true };
   }
 
-  const patchPath = join(tmpdir(), `pi-code-${Date.now()}-${Math.random().toString(36).slice(2)}.patch`);
+  const patchPath = join(tmpdir(), `pi-code-${uuidv7()}.patch`);
   try {
     await writeFile(patchPath, diff, 'utf8');
     // Validate before mutating the base tree so a conflicting patch does not

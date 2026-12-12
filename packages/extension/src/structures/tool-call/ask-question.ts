@@ -2,7 +2,7 @@ import { defineTool } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { askQuestion } from '@pi-code/extension/structures/agent-runtime/brokers/question';
-import { toolError, toolErrorFrom, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
+import { runTool, toolError, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
 
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
 import type { ToolName } from '@pi-code/shared/core/types';
@@ -35,16 +35,6 @@ export const askQuestionTool = defineTool({
     }),
   }),
   async execute(toolCallId, params, signal, onUpdate, _ctx): Promise<AgentToolResult> {
-    // Every outcome, including a thrown one, resolves to a single result that
-    // is reported and returned once.
-    let result: AgentToolResult;
-    try {
-      result = await askUser(params.question, toolCallId, signal);
-    } catch (err) {
-      result = toolErrorFrom(err, 'asking question');
-    }
-
-    onUpdate?.(result);
-    return result;
+    return runTool(onUpdate, 'asking question', () => askUser(params.question, toolCallId, signal));
   },
 });

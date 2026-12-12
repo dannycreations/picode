@@ -1,7 +1,7 @@
 import { defineTool } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
-import { toolResult } from '@pi-code/extension/structures/tool-call/helpers';
+import { runTool, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
 import { TODO_STATUSES } from '@pi-code/shared/utilities/todo';
 
 import type { ToolName } from '@pi-code/shared/core/types';
@@ -22,8 +22,6 @@ export const updateTodoTool = defineTool({
   description: 'Replace the project task checklist to track progress.',
   parameters: UpdateTodoSchema,
   async execute(_toolCallId, params, _signal, onUpdate, _ctx) {
-    const result = toolResult('Todo list updated.', { todos: params.todos });
-    onUpdate?.(result);
-    return result;
+    return runTool(onUpdate, 'updating todo list', async () => toolResult('Todo list updated.', { todos: params.todos }));
   },
 });

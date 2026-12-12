@@ -182,11 +182,7 @@ const SEARCH_DEBOUNCE_MS = 200;
 
 type SearchRequestBuilder = (query: string) => WebviewToExtensionMessage;
 
-const requestCommitSearch: SearchRequestBuilder = (query) => {
-  // Drop the previous list so the menu never shows results from an older query.
-  useChatStore.setState({ commitResults: null });
-  return { type: 'search_commits', query };
-};
+const requestCommitSearch: SearchRequestBuilder = (query) => ({ type: 'search_commits', query });
 
 const requestFileSearch: SearchRequestBuilder = (query) => ({ type: 'search_files', query });
 
@@ -238,6 +234,12 @@ export const useChatTag = ({ value, setValue, textareaRef }: ComposerProps): Use
     applyInsertion: applyTagInsertion,
     resolveItems,
   });
+
+  // Drop the previous list as soon as the query changes, so the menu never
+  // shows results from an older query while the new search is in flight.
+  useEffect(() => {
+    if (suggestion.query !== null) useChatStore.setState({ commitResults: null });
+  }, [suggestion.query]);
 
   useDebouncedSearch(suggestion.query, requestCommitSearch);
 

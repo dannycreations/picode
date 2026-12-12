@@ -1,5 +1,5 @@
 import { findReplaceableFailedRequest, hasVisibleText, setBounded } from '@pi-code/shared/utilities/common';
-import { buildToolSections, GROUP_TOOLS } from '@pi-code/shared/utilities/tool';
+import { buildToolSections, GROUP_TOOLS } from '@pi-code/webview/utilities/tool';
 
 import type { AssistantChatMessage, ChatMessage, ToolChatMessage, ToolSection } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
@@ -20,6 +20,14 @@ export function insertRow(messages: readonly ChatMessage[], row: ChatMessage): C
 export function appendCommandOutput(current: string | undefined, chunk: string): string {
   const combined = (current ?? '') + chunk;
   return combined.length > COMMAND_OUTPUT_PREVIEW_LIMIT ? combined.slice(-COMMAND_OUTPUT_PREVIEW_LIMIT) : combined;
+}
+
+// Loaded transcripts arrive without tool sections. Build them once at
+// ingest so render paths never rebuild the same sections per component.
+export function withToolSections(messages: readonly ChatMessage[]): ChatMessage[] {
+  return messages.map((message) =>
+    message.sender === 'tool' && message.toolSections === undefined ? { ...message, toolSections: buildToolSections(message) } : message,
+  );
 }
 
 function canGroupTool(message: ChatMessage): message is ToolChatMessage {
@@ -439,12 +447,9 @@ function noticeKey(message: ChatMessage): string {
   return errorNotice ?? message.text;
 }
 
-export function appendOnce(messages: ChatMessage[], message: ChatMessage, index: number): ChatMessage[] {
-  for (let position = 0; position < messages.length; position++) {
-    if (messages[position].id === message.id) return messages;
-  }
-
-  // Consecutive identical notices are collapsed into the first one.
+// The id is minted fresh per notice, so identity dedupe can never hit; the
+// only real guard is collapsing consecutive identical notices into the first.
+export function appendNotice(messages: ChatMessage[], message: ChatMessage, index: number): ChatMessage[] {
   const previous = messages[index - 1];
   if (previous?.sender === message.sender && noticeKey(previous) === noticeKey(message)) {
     return messages;

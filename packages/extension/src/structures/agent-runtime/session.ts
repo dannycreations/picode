@@ -18,10 +18,20 @@ interface CreatedSession {
   readonly services: AgentSessionServices;
 }
 
+export async function buildSession(cwd: string, sessionManager: SessionManager, customTools: readonly ToolDefinition[]): Promise<CreatedSession> {
+  const services = await createAgentResources(cwd);
+  const { session } = await createAgentSessionFromServices({
+    services,
+    sessionManager,
+    tools: customTools.map((tool) => tool.name as ToolName),
+    customTools: [...customTools],
+  });
+  applySessionOverrides(session);
+  return { session, services };
+}
+
 export async function createSession(cwd: string, sessionPath?: string): Promise<CreatedSession> {
   const sessionManager = sessionPath ? SessionManager.open(sessionPath) : SessionManager.create(cwd);
-
-  const services = await createAgentResources(cwd);
   const settings = readAppSettings();
 
   // Publishes the loaded servers for the system prompt and spawns autorun
@@ -52,13 +62,5 @@ export async function createSession(cwd: string, sessionPath?: string): Promise<
   const mcpServers = await mcpReady;
   if (Object.keys(mcpServers).length > 0) enabledTools.push(mcpTool);
 
-  const { session } = await createAgentSessionFromServices({
-    services,
-    sessionManager,
-    tools: enabledTools.map((tool) => tool.name as ToolName),
-    customTools: enabledTools,
-  });
-
-  applySessionOverrides(session);
-  return { session, services };
+  return buildSession(cwd, sessionManager, enabledTools);
 }

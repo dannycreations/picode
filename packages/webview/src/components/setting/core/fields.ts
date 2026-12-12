@@ -81,13 +81,30 @@ export const SETTING_FIELDS: SettingFieldRegistry = {
 };
 
 const FIELD_KEYS = Object.keys(SETTING_FIELDS) as readonly SettingKey[];
+const ROOT_KEYS_BY_TAB = new Map<SettingsTabId, SettingKey[]>();
+const CHILD_KEYS_BY_PARENT = new Map<SettingKey, SettingKey[]>();
+
+// The registry is static, so the tab/child groupings are built once instead
+// of filtering the whole registry on every call.
+for (const key of FIELD_KEYS) {
+  const field = SETTING_FIELDS[key];
+  if (field.parent) {
+    const siblings = CHILD_KEYS_BY_PARENT.get(field.parent) ?? [];
+    siblings.push(key);
+    CHILD_KEYS_BY_PARENT.set(field.parent, siblings);
+  } else {
+    const roots = ROOT_KEYS_BY_TAB.get(field.tab) ?? [];
+    roots.push(key);
+    ROOT_KEYS_BY_TAB.set(field.tab, roots);
+  }
+}
 
 export function getRootFieldKeys(tab: SettingsTabId): readonly SettingKey[] {
-  return FIELD_KEYS.filter((key) => SETTING_FIELDS[key].tab === tab && !SETTING_FIELDS[key].parent);
+  return ROOT_KEYS_BY_TAB.get(tab) ?? [];
 }
 
 export function getChildFieldKeys(parent: SettingKey): readonly SettingKey[] {
-  return FIELD_KEYS.filter((key) => SETTING_FIELDS[key].parent === parent);
+  return CHILD_KEYS_BY_PARENT.get(parent) ?? [];
 }
 
 export function matchesQuery(key: SettingKey, query: string): boolean {
@@ -100,12 +117,28 @@ export function matchesQuery(key: SettingKey, query: string): boolean {
   return containsIgnoreCase(key, q) || containsIgnoreCase(field.label, q) || containsIgnoreCase(spec.description, q);
 }
 
-export function isFieldVisible(key: SettingKey, query: string, parentMatched = false): boolean {
-  if (!query.trim()) return true;
+// Every field a search should show: the matches themselves, their ancestors
+// (so a match has its parent header), and their descendants (so a parent
+// match shows its whole subtree). Computed once per query; the recursive
+// per-node visibility walk it replaces rescanned the tree on every render.
+export function getVisibleFieldKeys(query: string): ReadonlySet<SettingKey> {
+  if (!query.trim()) return new Set(FIELD_KEYS);
 
-  const matched = parentMatched || matchesQuery(key, query);
-  if (matched) return true;
+  const visible = new Set<SettingKey>(FIELD_KEYS.filter((key) => matchesQuery(key, query)));
+  for (const key of [...visible]) {
+    let parent = SETTING_FIELDS[key].parent;
+    while (parent) {
+      visible.add(parent);
+      parent = SETTING_FIELDS[parent].parent;
+    }
 
-  const childKeys = getChildFieldKeys(key);
-  return childKeys.some((childKey) => isFieldVisible(childKey, query, matched));
+    const stack = [...getChildFieldKeys(key)];
+    while (stack.length > 0) {
+      const child = stack.pop();
+      if (child === undefined || visible.has(child)) continue;
+      visible.add(child);
+      stack.push(...getChildFieldKeys(child));
+    }
+  }
+  return visible;
 }

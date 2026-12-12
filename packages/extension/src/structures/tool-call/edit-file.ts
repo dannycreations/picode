@@ -3,7 +3,7 @@ import { defineTool, normalizeToLF } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { readOutputLimits } from '@pi-code/extension/core/settings';
-import { runFileMutation, toolError } from '@pi-code/extension/structures/tool-call/helpers';
+import { runFileMutation, runTool, toolError } from '@pi-code/extension/structures/tool-call/helpers';
 import { checkReadableFile, writeFileAtomic } from '@pi-code/extension/utilities/fs';
 import { buildFileChangeResult } from '@pi-code/extension/utilities/truncate';
 import { countOccurrences, escapeRegExp, standardizePath } from '@pi-code/shared/utilities/common';
@@ -23,32 +23,25 @@ function tokenizeText(text: string): TextToken[] {
   }));
 }
 
-function buildWhitespaceTolerantRegex(oldText: string): RegExp {
+function buildFuzzyRegexes(oldText: string): readonly [RegExp, RegExp] {
   const tokens = tokenizeText(oldText);
   if (tokens.length === 0) {
-    return /(?!)/g;
+    return [/(?!)/g, /(?!)/g];
   }
 
   let pattern = '';
+  const words: string[] = [];
   for (const token of tokens) {
     if (!token.isWhitespace) {
-      pattern += escapeRegExp(token.text);
+      const escaped = escapeRegExp(token.text);
+      pattern += escaped;
+      words.push(escaped);
       continue;
     }
-    // A run that spans a line break may stand for any whitespace, one that
-    // does not may only stand for spaces and tabs.
     pattern += token.text.includes('\n') ? '\\s+' : '[\\t ]+';
   }
-  return new RegExp(pattern, 'g');
-}
-
-function buildTokenRegex(oldText: string): RegExp {
-  const tokens = tokenizeText(oldText).filter((token) => !token.isWhitespace);
-  if (tokens.length === 0) {
-    return /(?!)/g;
-  }
-
-  return new RegExp(tokens.map((token) => escapeRegExp(token.text)).join('\\s+'), 'g');
+  const tokenPattern = words.length > 0 ? new RegExp(words.join('\\s+'), 'g') : /(?!)/g;
+  return [new RegExp(pattern, 'g'), tokenPattern];
 }
 
 function detectLineEnding(text: string): string {
@@ -74,7 +67,7 @@ function replaceExpected(original: string, oldText: string, newText: string, exp
     return { content: original.replaceAll(oldText, () => newText), strategy: 'exact', matched: exact };
   }
 
-  const wsRegex = buildWhitespaceTolerantRegex(oldText);
+  const [wsRegex, tokenRegex] = buildFuzzyRegexes(oldText);
   // Both fallback patterns are built from non-empty escaped tokens, so every
   // match spans at least one character and `match` counts them all.
   const whitespace = original.match(wsRegex)?.length ?? 0;
@@ -82,7 +75,6 @@ function replaceExpected(original: string, oldText: string, newText: string, exp
     return { content: original.replace(wsRegex, () => newText), strategy: 'whitespace', matched: whitespace };
   }
 
-  const tokenRegex = buildTokenRegex(oldText);
   const token = original.match(tokenRegex)?.length ?? 0;
   if (token === expected) {
     return { content: original.replace(tokenRegex, () => newText), strategy: 'token', matched: token };
@@ -121,57 +113,57 @@ export const editFileTool = defineTool({
   }),
   async execute(_toolCallId, params, signal, onUpdate, ctx) {
     const { path, search, replace } = params;
-    const result = await runFileMutation(ctx.cwd, path, 'editing file', signal, async (resolvedPath) => {
-      let originalContent: string | null = null;
-      const check = await checkReadableFile(resolvedPath);
-      if (check.ok) {
-        if (search === '') {
-          return toolError(`Error: \`path\` already exists: ${standardizePath(path)}. Use a non-empty \`search\` to modify it.`);
+    return runTool(onUpdate, 'editing file', () =>
+      runFileMutation(ctx.cwd, path, 'editing file', signal, async (resolvedPath) => {
+        let originalContent: string | null = null;
+        const check = await checkReadableFile(resolvedPath);
+        if (check.ok) {
+          if (search === '') {
+            return toolError(`Error: \`path\` already exists: ${standardizePath(path)}. Use a non-empty \`search\` to modify it.`);
+          }
+          originalContent = await readFile(resolvedPath, 'utf8');
+        } else if (search !== '' || !check.missing) {
+          // A present-but-unreadable file must never fall through to creation,
+          // which would overwrite it with `replace`.
+          return toolError(`${check.body} Use \`write_file\` to overwrite this file, or \`read_file\` with \`ranges\` to inspect a portion.`);
         }
-        originalContent = await readFile(resolvedPath, 'utf8');
-      } else if (search !== '' || !check.missing) {
-        // A present-but-unreadable file must never fall through to creation,
-        // which would overwrite it with `replace`.
-        return toolError(`${check.body} Use \`write_file\` to overwrite this file, or \`read_file\` with \`ranges\` to inspect a portion.`);
-      }
 
-      if (originalContent === null) {
-        await writeFileAtomic(resolvedPath, replace);
+        if (originalContent === null) {
+          await writeFileAtomic(resolvedPath, replace);
 
-        return buildFileChangeResult({
+          return buildFileChangeResult({
+            limits: readOutputLimits(),
+            oldContent: '',
+            newContent: replace,
+            successMessage: `Created ${standardizePath(path)}`,
+            hint: `File created; read "${standardizePath(path)}" to verify the contents.`,
+          });
+        }
+
+        const searchLF = normalizeToLF(search);
+        if (searchLF === normalizeToLF(replace)) {
+          return toolError('Error: `search` and `replace` are identical; nothing to change.');
+        }
+
+        const expected = params.expected ?? 1;
+        const oldText = restoreLineEndings(searchLF, detectLineEnding(originalContent));
+        const outcome = replaceExpected(originalContent, oldText, replace, expected, path);
+        if (outcome.error !== undefined) {
+          return toolError(outcome.error);
+        }
+
+        await writeFileAtomic(resolvedPath, outcome.content);
+
+        const result = buildFileChangeResult({
           limits: readOutputLimits(),
-          oldContent: '',
-          newContent: replace,
-          successMessage: `Created ${standardizePath(path)}`,
-          hint: `File created; read "${standardizePath(path)}" to verify the contents.`,
+          oldContent: originalContent,
+          newContent: outcome.content,
+          successMessage: `Updated ${standardizePath(path)}`,
+          hint: `Edit applied; read "${standardizePath(path)}" to verify the remaining changes.`,
         });
-      }
 
-      const searchLF = normalizeToLF(search);
-      if (searchLF === normalizeToLF(replace)) {
-        return toolError('Error: `search` and `replace` are identical; nothing to change.');
-      }
-
-      const expected = params.expected ?? 1;
-      const oldText = restoreLineEndings(searchLF, detectLineEnding(originalContent));
-      const outcome = replaceExpected(originalContent, oldText, replace, expected, path);
-      if (outcome.error !== undefined) {
-        return toolError(outcome.error);
-      }
-
-      await writeFileAtomic(resolvedPath, outcome.content);
-
-      const result = buildFileChangeResult({
-        limits: readOutputLimits(),
-        oldContent: originalContent,
-        newContent: outcome.content,
-        successMessage: `Updated ${standardizePath(path)}`,
-        hint: `Edit applied; read "${standardizePath(path)}" to verify the remaining changes.`,
-      });
-
-      return outcome.strategy === 'exact' ? result : withMatchNote(result, outcome.strategy, outcome.matched);
-    });
-    onUpdate?.(result);
-    return result;
+        return outcome.strategy === 'exact' ? result : withMatchNote(result, outcome.strategy, outcome.matched);
+      }),
+    );
   },
 });

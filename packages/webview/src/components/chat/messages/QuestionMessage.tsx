@@ -1,5 +1,6 @@
 import { cn } from 'cn';
 import { ClipboardCopy, CornerDownRight, MessageCircleQuestionMark, ShieldAlert } from 'lucide-react';
+import { useMemo } from 'react';
 
 import { Markdown } from '@pi-code/webview/components/chat/markdown/Markdown';
 import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
@@ -27,10 +28,14 @@ export const QuestionMessage: FC<QuestionMessageProps> = ({ message, search, onA
   const isPending = message.toolStatus === 'running';
   const isCancelled = message.toolStatus === 'denied';
 
-  const questionMatch = locateOccurrences(question, search);
+  const questionMatch = useMemo(() => locateOccurrences(question, search), [question, search]);
   // The answer's matches continue the message-wide numbering after the
   // question's, so its base shifts by the question's match count.
-  const answerSearch = search ? { ...search, globalOffset: search.globalOffset + questionMatch.count } : undefined;
+  // Memoized so Markdown's memo is not defeated by a fresh object every render.
+  const answerSearch = useMemo(
+    () => (search ? { ...search, globalOffset: search.globalOffset + questionMatch.count } : undefined),
+    [search, questionMatch.count],
+  );
 
   const handleSuggestionClick = (event: MouseEvent<HTMLButtonElement>, suggestion: string) => {
     // Shift-click mirrors the chat conventions: stage the suggestion in the

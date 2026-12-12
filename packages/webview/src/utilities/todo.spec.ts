@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getScrollIndex, getVisibleTodos } from '@pi-code/shared/utilities/todo';
+import { getScrollIndex, getVisibleTodos } from '@pi-code/webview/utilities/todo';
 
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 

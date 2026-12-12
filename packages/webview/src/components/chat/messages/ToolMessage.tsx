@@ -2,8 +2,7 @@ import { cn } from 'cn';
 import { Play, Square, X } from 'lucide-react';
 import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 
-import { elapsedSeconds, hasVisibleText, relativeToWorkspace, standardizePath } from '@pi-code/shared/utilities/common';
-import { buildToolSections, CANCELLABLE_TOOLS, getDiffStat, getFirstDiffLine, getToolHeaderMeta } from '@pi-code/shared/utilities/tool';
+import { elapsedSeconds, hasVisibleText, standardizePath } from '@pi-code/shared/utilities/common';
 import { CodeBlock } from '@pi-code/webview/components/chat/CodeBlock';
 import { getToolPatternConfig } from '@pi-code/webview/components/chat/helpers/tool-pattern';
 import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
@@ -13,7 +12,8 @@ import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useNow } from '@pi-code/webview/hooks/useNow';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
-import { formatDuration } from '@pi-code/webview/utilities/common';
+import { formatDuration, relativeToWorkspace } from '@pi-code/webview/utilities/common';
+import { buildToolSections, CANCELLABLE_TOOLS, getDiffStat, getFirstDiffLine, getToolHeaderMeta } from '@pi-code/webview/utilities/tool';
 
 import type { FC } from 'react';
 import type { AppSettings } from '@pi-code/shared/core/settings';
@@ -241,7 +241,7 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
 
   const sections: ReadonlyArray<ToolSection> = useMemo(() => message.toolSections ?? buildToolSections(message), [message]);
 
-  const patternConfig = useMemo(() => getToolPatternConfig(message, settings), [message, settings]);
+  const patternConfig = useMemo(() => getToolPatternConfig(message, settings, sections), [message, settings, sections]);
 
   const renderedSections = useMemo(() => {
     const isSubagent = message.toolName === 'spawn_subagent';

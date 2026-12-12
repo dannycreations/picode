@@ -92,16 +92,15 @@ interface DispatchOutcome {
 interface CacheEntry {
   readonly identity: string;
   readonly pending: Promise<McpConnection>;
+  live: boolean;
 }
 
 export function createMcpGateway(connect: McpConnector = connectMcpServer) {
   const cache = new Map<string, CacheEntry>();
-  const live = new Set<string>();
 
   function forget(name: string, entry: CacheEntry): void {
     if (cache.get(name) !== entry) return;
     cache.delete(name);
-    live.delete(name);
   }
 
   async function getConnection(name: string, server: McpServerConfig, cwd: string): Promise<McpConnection> {
@@ -119,10 +118,10 @@ export function createMcpGateway(connect: McpConnector = connectMcpServer) {
         .catch((err) => logger.debug(`Failed to close stale MCP connection "${name}":`, err));
     }
 
-    const entry: CacheEntry = { identity, pending: connect(server, cwd) };
+    const entry: CacheEntry = { identity, pending: connect(server, cwd), live: false };
     void entry.pending.then(
       (connection) => {
-        if (cache.get(name) === entry) live.add(name);
+        if (cache.get(name) === entry) entry.live = true;
         // A crashed stdio child frees the slot so the next request reconnects.
         connection.onClose(() => forget(name, entry));
       },
@@ -154,7 +153,7 @@ export function createMcpGateway(connect: McpConnector = connectMcpServer) {
       }
 
       if (params.server === undefined) {
-        return formatServerCatalog(names, config, live);
+        return formatServerCatalog(names, config, cache);
       }
 
       const server = config[params.server];
@@ -200,7 +199,6 @@ export function createMcpGateway(connect: McpConnector = connectMcpServer) {
     closeAll: async (): Promise<void> => {
       const entries = [...cache.values()];
       cache.clear();
-      live.clear();
       await Promise.allSettled(
         entries.map(async (entry) => {
           const connection = await entry.pending.catch(() => undefined);
@@ -213,8 +211,8 @@ export function createMcpGateway(connect: McpConnector = connectMcpServer) {
 
 export const mcpGateway = createMcpGateway();
 
-function formatServerCatalog(names: readonly string[], config: McpConfig, live: ReadonlySet<string>): DispatchOutcome {
-  const lines = names.map((name) => `- ${name} (${config[name].kind}, ${live.has(name) ? 'running' : 'not started'})`);
+function formatServerCatalog(names: readonly string[], config: McpConfig, cache: ReadonlyMap<string, CacheEntry>): DispatchOutcome {
+  const lines = names.map((name) => `- ${name} (${config[name].kind}, ${cache.get(name)?.live ? 'running' : 'not started'})`);
   return {
     subtitle: `${names.length} servers`,
     text: ['## Configured MCP servers', '', ...lines, '', `Call again with \`server\` set to one name to list that server's tools.`].join('\n'),

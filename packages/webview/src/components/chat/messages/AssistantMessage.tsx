@@ -25,7 +25,9 @@ export const AssistantMessage: FC<AssistantMessageProps> = ({ message, search })
   // that is still streaming in is never read from end to end.
   const { hasText, hasReasoning } = messageVisibility(message);
   const reasoning = hasReasoning ? (message.reasoning ?? '').trim() : '';
-  const { count: reasoningCount, active: reasoningActive } = locateOccurrences(reasoning, search);
+  // The scan is over the whole reasoning text; memoize it so unrelated
+  // re-renders (hover, sibling rows) do not rescan unchanged text.
+  const { count: reasoningCount, active: reasoningActive } = useMemo(() => locateOccurrences(reasoning, search), [reasoning, search]);
   // Reveal the reasoning block when the active match lives inside it, so the
   // highlight is visible; collapse it again once the match moves elsewhere
   // (unless the user opened it manually).

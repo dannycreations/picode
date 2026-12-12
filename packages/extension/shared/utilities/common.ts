@@ -1,6 +1,6 @@
 import { findFencedBlock } from '@pi-code/shared/utilities/markdown';
 
-import type { ActiveTaskState, AssistantChatMessage, ChatMessage, ModelThinkingLevel, StatsData, TextAttachment } from '@pi-code/shared/core/types';
+import type { AssistantChatMessage, ChatMessage, TextAttachment } from '@pi-code/shared/core/types';
 
 export const BYTES_PER_KILOBYTE = 1024;
 export const DEFAULT_CONTEXT_LIMIT = 200_000;
@@ -33,20 +33,6 @@ export function parseTextAttachment(content: unknown): TextAttachment | null {
   return block.language ? { kind: 'text', content: block.content, language: block.language } : { kind: 'text', content: block.content };
 }
 
-const EMPTY_STATS: StatsData = {
-  tokensIn: 0,
-  tokensOut: 0,
-  cacheWrites: 0,
-  cacheReads: 0,
-  totalCost: 0,
-  contextTokens: 0,
-  contextLimit: DEFAULT_CONTEXT_LIMIT,
-};
-
-export function createActiveTask(id: string, title: string, messages: ChatMessage[]): ActiveTaskState {
-  return { id, title, messages, ...EMPTY_STATS };
-}
-
 export function hasVisibleText(text: string | undefined): boolean {
   return !!text && /\S/.test(text);
 }
@@ -74,16 +60,6 @@ export function findReplaceableFailedRequest(messages: readonly ChatMessage[]): 
     break;
   }
   return chainStart;
-}
-
-export function resolveThinkingLevel(
-  levels: readonly ModelThinkingLevel[],
-  preferred: ModelThinkingLevel | null | undefined,
-): ModelThinkingLevel | null {
-  if (preferred && levels.includes(preferred)) return preferred;
-  if (levels.length === 0) return null;
-  if (levels.includes('medium')) return 'medium';
-  return levels.find((level) => level !== 'off') ?? levels[0];
 }
 
 export function resolveContextLimit(contextWindow: number | undefined): number {
@@ -164,20 +140,4 @@ export function elapsedSeconds(start: number, end: number = Date.now()): number 
 
 export function remainingSeconds(deadline: number, now: number = Date.now()): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
-}
-
-function startsWithFold(haystack: string, needle: string): boolean {
-  return haystack.length >= needle.length && haystack.slice(0, needle.length).toLowerCase() === needle.toLowerCase();
-}
-
-export function relativeToWorkspace(path: string, root: string): string {
-  const normPath = normalizeSeparators(path);
-  const normRoot = normalizeSeparators(root).replace(/\/+$/, '');
-  if (normRoot === '') return path;
-
-  const caseInsensitive = isWindowsAbsolutePath(normRoot);
-  const rootWithSlash = `${normRoot}/`;
-  const inside = caseInsensitive ? startsWithFold(normPath, rootWithSlash) : normPath.startsWith(rootWithSlash);
-
-  return inside ? normPath.slice(rootWithSlash.length) : path;
 }

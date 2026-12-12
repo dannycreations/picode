@@ -7,16 +7,7 @@ import { elapsedSeconds, findReplaceableFailedRequest, parseTextAttachment, reso
 
 import type { ImageContent, TextContent, ThinkingContent, ToolCall, Usage } from '@earendil-works/pi-ai';
 import type { AgentSession, SessionEntry, SessionEntryBase, SessionMessageEntry } from '@earendil-works/pi-coding-agent';
-import type {
-  Attachment,
-  ChatMessage,
-  StatsData,
-  TextAttachment,
-  ToolArguments,
-  ToolChatMessage,
-  ToolName,
-  ToolResultDetails,
-} from '@pi-code/shared/core/types';
+import type { Attachment, ChatMessage, StatsData, TextAttachment, ToolArguments, ToolName, ToolResultDetails } from '@pi-code/shared/core/types';
 
 type MessageContentPart = TextContent | ThinkingContent | ToolCall | ImageContent;
 
@@ -49,6 +40,7 @@ function collectImageAttachments(parts: readonly MessageContentPart[]): Attachme
 
 export function convertSessionEntries(entries: readonly SessionEntry[]): ChatMessage[] {
   const result: ChatMessage[] = [];
+  const toolIndexById = new Map<string, number>();
 
   const byId = new Map<string, SessionEntry>();
   for (const entry of entries) byId.set(entry.id, entry);
@@ -69,7 +61,7 @@ export function convertSessionEntries(entries: readonly SessionEntry[]): ChatMes
         break;
 
       case 'message':
-        appendMessage(result, entry.id, entry.message, timestamp, textAttachmentsByUser.get(entry.id));
+        appendMessage(result, toolIndexById, entry.id, entry.message, timestamp, textAttachmentsByUser.get(entry.id));
         break;
     }
   }
@@ -113,7 +105,14 @@ function findUserMessageAncestorId(entry: SessionEntryBase, byId: Map<string, Se
   return null;
 }
 
-function appendMessage(result: ChatMessage[], id: string, msg: SessionMessage, timestamp: number, textAttachments?: readonly TextAttachment[]): void {
+function appendMessage(
+  result: ChatMessage[],
+  toolIndexById: Map<string, number>,
+  id: string,
+  msg: SessionMessage,
+  timestamp: number,
+  textAttachments?: readonly TextAttachment[],
+): void {
   switch (msg.role) {
     case 'user': {
       const imageAttachments = collectImageAttachments(toContentParts(msg.content));
@@ -129,13 +128,13 @@ function appendMessage(result: ChatMessage[], id: string, msg: SessionMessage, t
     }
 
     case 'assistant':
-      appendAssistantTurn(result, id, msg, timestamp);
+      appendAssistantTurn(result, toolIndexById, id, msg, timestamp);
       break;
 
     // A tool result is not a row of its own: it completes the `tool` row that
     // the assistant's matching tool call already pushed.
     case 'toolResult':
-      patchToolCall(result, msg, timestamp);
+      patchToolCall(result, toolIndexById, msg, timestamp);
       break;
 
     case 'bashExecution':
@@ -158,7 +157,13 @@ function appendMessage(result: ChatMessage[], id: string, msg: SessionMessage, t
   }
 }
 
-function appendAssistantTurn(result: ChatMessage[], id: string, msg: Extract<SessionMessage, { role: 'assistant' }>, timestamp: number): void {
+function appendAssistantTurn(
+  result: ChatMessage[],
+  toolIndexById: Map<string, number>,
+  id: string,
+  msg: Extract<SessionMessage, { role: 'assistant' }>,
+  timestamp: number,
+): void {
   const parts = toContentParts(msg.content);
   const cost = msg.usage?.cost?.total;
   const errorMessage = msg.errorMessage;
@@ -175,7 +180,12 @@ function appendAssistantTurn(result: ChatMessage[], id: string, msg: Extract<Ses
     cost,
   };
   const retryIndex = findReplaceableFailedRequest(result);
-  if (retryIndex !== undefined) result.splice(retryIndex);
+  if (retryIndex !== undefined) {
+    result.splice(retryIndex);
+    for (const [toolId, index] of toolIndexById) {
+      if (index >= retryIndex) toolIndexById.delete(toolId);
+    }
+  }
   result.push(requestRow);
 
   result.push({
@@ -197,8 +207,10 @@ function appendAssistantTurn(result: ChatMessage[], id: string, msg: Extract<Ses
     for (const part of parts) {
       if (part.type !== 'toolCall') continue;
       const toolCall = part;
+      const rowId = toolCall.id || uuidv7();
+      toolIndexById.set(rowId, result.length);
       result.push({
-        id: toolCall.id || uuidv7(),
+        id: rowId,
         sender: 'tool',
         text: toolCall.name,
         toolName: toolCall.name as ToolName,
@@ -210,11 +222,17 @@ function appendAssistantTurn(result: ChatMessage[], id: string, msg: Extract<Ses
   }
 }
 
-function patchToolCall(result: ChatMessage[], msg: Extract<SessionMessage, { role: 'toolResult' }>, timestamp: number): void {
-  const index = result.findIndex((r) => r.sender === 'tool' && r.id === msg.toolCallId);
-  if (index === -1) return;
+function patchToolCall(
+  result: ChatMessage[],
+  toolIndexById: Map<string, number>,
+  msg: Extract<SessionMessage, { role: 'toolResult' }>,
+  timestamp: number,
+): void {
+  const index = toolIndexById.get(msg.toolCallId);
+  if (index === undefined) return;
 
-  const existing = result[index] as ToolChatMessage;
+  const existing = result[index];
+  if (!existing || existing.sender !== 'tool' || existing.id !== msg.toolCallId) return;
 
   const resultText = contentText(msg.content);
   const details = msg.details as ToolResultDetails;
@@ -323,7 +341,7 @@ export function loadSubagentTranscript(session: AgentSession, task: string): { m
   const streaming = session.agent.state.streamingMessage;
   if (streaming?.role === 'assistant') {
     const rows: ChatMessage[] = [];
-    appendAssistantTurn(rows, `streaming-${session.sessionId}`, streaming, streaming.timestamp);
+    appendAssistantTurn(rows, new Map(), `streaming-${session.sessionId}`, streaming, streaming.timestamp);
     for (const row of rows) messages.push(row);
   }
 

@@ -4,8 +4,8 @@ import { formatThrownValue } from '@earendil-works/pi-ai';
 import { formatPathRelativeToCwdOrAbsolute } from '@earendil-works/pi-coding-agent';
 
 import { readOutputLimits } from '@pi-code/extension/core/settings';
-import { resolveCommitTag } from '@pi-code/extension/utilities/commit';
 import { checkReadableFile, walkDirectory } from '@pi-code/extension/utilities/fs';
+import { resolveCommitTag } from '@pi-code/extension/utilities/git';
 import { readNumberedText } from '@pi-code/extension/utilities/truncate';
 import { MENTION_PATTERN, TAG_PATTERN } from '@pi-code/shared/core/constants';
 import { logger } from '@pi-code/shared/core/logger';

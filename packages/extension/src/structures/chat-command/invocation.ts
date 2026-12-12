@@ -4,10 +4,12 @@ import { parseCommandArgs, stripFrontmatter, substituteArgs } from '@earendil-wo
 
 import { appendHiddenMessage } from '@pi-code/extension/structures/agent-runtime/helpers/agent-message';
 import { logger } from '@pi-code/shared/core/logger';
+import { BUILTIN_COMMANDS } from '@pi-code/shared/utilities/commands';
 import { standardizePath } from '@pi-code/shared/utilities/common';
 import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
 
-import type { AgentSession, PromptTemplate, Skill } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, PromptTemplate, ResourceLoader, Skill } from '@earendil-works/pi-coding-agent';
+import type { CommandItem } from '@pi-code/shared/core/protocol';
 
 export const SKILL_COMMAND_PREFIX = '/skill:';
 export const PROMPT_COMMAND_PREFIX = '/prompt:';
@@ -98,4 +100,29 @@ async function injectPromptMessage(session: AgentSession, prompts: readonly Prom
 export async function injectResourceMessages(session: AgentSession, resources: RuntimeResources, text: string): Promise<void> {
   await injectSkillMessage(session, resources.skills, text);
   await injectPromptMessage(session, resources.prompts, text);
+}
+
+export function collectCommands(loader: ResourceLoader): CommandItem[] {
+  const promptPrefix = PROMPT_COMMAND_PREFIX.slice(1);
+  const skillPrefix = SKILL_COMMAND_PREFIX.slice(1);
+
+  const builtins = BUILTIN_COMMANDS.map<CommandItem>((command) => ({
+    name: command.name,
+    source: 'builtin',
+    description: command.description,
+  }));
+
+  const prompts = loader.getPrompts().prompts.map<CommandItem>((prompt) => ({
+    name: `${promptPrefix}${prompt.name}`,
+    source: 'prompt',
+    description: prompt.description,
+  }));
+
+  const skills = loader.getSkills().skills.map<CommandItem>((skill) => ({
+    name: `${skillPrefix}${skill.name}`,
+    source: 'skill',
+    description: skill.description,
+  }));
+
+  return [...builtins, ...prompts, ...skills].sort((a, b) => a.name.localeCompare(b.name));
 }

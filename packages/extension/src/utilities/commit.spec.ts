@@ -1,18 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { matchCommits, parseGitLog, resolveCommitTag, searchCommits } from '@pi-code/extension/utilities/commit';
+import { matchCommits, parseGitLog, resolveCommitTag, searchCommits } from '@pi-code/extension/utilities/git';
 import { logger } from '@pi-code/shared/core/logger';
 
 import type { MockInstance } from 'vitest';
 
-const { execGitMock, getGitRootMock } = vi.hoisted(() => ({
-  execGitMock: vi.fn(),
-  getGitRootMock: vi.fn(),
+// execGit is the single git boundary, so the child process is the seam:
+// rev-parse resolves the fake root, every other command gets the canned
+// stdout (or the configured failure).
+const gitState = vi.hoisted(() => ({
+  stdout: '',
+  error: null as Error | null,
+  diffError: null as Error | null,
+  noRepo: false,
+  calls: [] as Array<{ args: readonly string[]; cwd: string }>,
 }));
 
-vi.mock('@pi-code/extension/utilities/git', () => ({
-  execGit: execGitMock,
-  getGitRoot: getGitRootMock,
+vi.mock('node:child_process', () => ({
+  execFile: (_file: string, args: readonly string[], options: { cwd?: string }, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+    gitState.calls.push({ args, cwd: options?.cwd ?? '' });
+    if (args[0] === 'rev-parse') {
+      return gitState.noRepo ? cb(null, '', '') : cb(null, '/repo\n', '');
+    }
+    if (args[0] === 'diff' && gitState.diffError) return cb(gitState.diffError, '', '');
+    if (gitState.error) return cb(gitState.error, '', '');
+    cb(null, gitState.stdout, '');
+  },
 }));
 
 const REPO_ROOT = '/repo';
@@ -37,16 +50,23 @@ const LOG_OUTPUT = [
 ].join('\r\n');
 
 function resolveGitWith(stdout: string): void {
-  execGitMock.mockResolvedValue(stdout);
+  gitState.stdout = stdout;
 }
 
 function failGitWith(message: string): void {
-  execGitMock.mockRejectedValue(new Error(message));
+  gitState.error = new Error(message);
+}
+
+function gitCalls(command: string): Array<{ args: readonly string[]; cwd: string }> {
+  return gitState.calls.filter((call) => call.args[0] === command);
 }
 
 beforeEach(() => {
-  execGitMock.mockReset();
-  getGitRootMock.mockReset().mockResolvedValue(REPO_ROOT);
+  gitState.stdout = '';
+  gitState.error = null;
+  gitState.diffError = null;
+  gitState.noRepo = false;
+  gitState.calls.length = 0;
   // A failed search reports through the logger; capture it so the run stays
   // quiet and the test can check what it reported.
   warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -115,14 +135,14 @@ describe('searchCommits', () => {
     const commits = await searchCommits('', CWD);
 
     expect(commits).toHaveLength(2);
-    expect(execGitMock).toHaveBeenCalledWith(REPO_ROOT, ['log', '--max-count=50', '--date=short', '--format=%H%n%h%n%an%n%ad%n%s']);
+    expect(gitCalls('log')).toEqual([{ args: ['log', '--max-count=50', '--date=short', '--format=%H%n%h%n%an%n%ad%n%s'], cwd: REPO_ROOT }]);
   });
 
   it('returns nothing when no repository is found', async () => {
-    getGitRootMock.mockResolvedValue(null);
+    gitState.noRepo = true;
 
     await expect(searchCommits('', CWD)).resolves.toEqual([]);
-    expect(execGitMock).not.toHaveBeenCalled();
+    expect(gitCalls('log')).toEqual([]);
   });
 
   it('returns nothing when git fails', async () => {
@@ -136,7 +156,7 @@ describe('searchCommits', () => {
 describe('resolveCommitTag', () => {
   it('passes ordinary words through untouched', async () => {
     await expect(resolveCommitTag('todo', CWD, LIMITS)).resolves.toBeNull();
-    expect(getGitRootMock).not.toHaveBeenCalled();
+    expect(gitState.calls).toEqual([]);
   });
 
   it('expands #changes into status and diff blocks', async () => {
@@ -147,15 +167,13 @@ describe('resolveCommitTag', () => {
     expect(block).toContain('## Working Changes');
     expect(block).toContain('M src/a.ts');
     expect(block).toContain('Diff vs HEAD:');
-    const [statusCall, diffCall] = execGitMock.mock.calls;
-    expect(statusCall).toEqual([REPO_ROOT, ['status', '--short']]);
-    expect(diffCall).toEqual([REPO_ROOT, ['diff', '--no-color', 'HEAD']]);
+    expect(gitCalls('status')).toEqual([{ args: ['status', '--short'], cwd: REPO_ROOT }]);
+    expect(gitCalls('diff')).toEqual([{ args: ['diff', '--no-color', 'HEAD'], cwd: REPO_ROOT }]);
   });
 
   it('keeps the status when only the diff fails', async () => {
-    execGitMock.mockImplementation((_root: string, args: string[]) =>
-      args[0] === 'diff' ? Promise.reject(new Error('unknown revision')) : Promise.resolve('M src/a.ts'),
-    );
+    gitState.stdout = 'M src/a.ts';
+    gitState.diffError = new Error('unknown revision');
 
     const block = await resolveCommitTag('changes', CWD, LIMITS);
 
@@ -170,7 +188,7 @@ describe('resolveCommitTag', () => {
 
     expect(block).toContain('## Commit: 4e7c64a');
     expect(block).toContain('fix: thing');
-    expect(execGitMock).toHaveBeenCalledWith(REPO_ROOT, ['show', '--no-color', '--stat', '--patch', '4e7c64a']);
+    expect(gitCalls('show')).toEqual([{ args: ['show', '--no-color', '--stat', '--patch', '4e7c64a'], cwd: REPO_ROOT }]);
   });
 
   it('truncates oversized show output', async () => {
@@ -191,7 +209,7 @@ describe('resolveCommitTag', () => {
   });
 
   it('reports a missing repository for both tag kinds', async () => {
-    getGitRootMock.mockResolvedValue(null);
+    gitState.noRepo = true;
 
     await expect(resolveCommitTag('changes', CWD, LIMITS)).resolves.toContain('no git repository found');
     await expect(resolveCommitTag('4e7c64a', CWD, LIMITS)).resolves.toContain('no git repository found');

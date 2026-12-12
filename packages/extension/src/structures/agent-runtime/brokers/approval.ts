@@ -41,12 +41,8 @@ export function requestApproval(toolName: ToolName, toolCallId: string, args: un
   });
 }
 
-export function approveApproval(id: string): void {
-  approvals.resolve(id, true);
-}
-
-export function denyApproval(id: string): void {
-  approvals.resolve(id, false);
+export function resolveApproval(id: string, approved: boolean): void {
+  approvals.resolve(id, approved);
 }
 
 export function cancelAllApprovals(): void {

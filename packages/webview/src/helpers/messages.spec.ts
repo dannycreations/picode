@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildToolSections } from '@pi-code/shared/utilities/tool';
 import {
   appendAssistantDelta,
   buildChatRenderModel,
@@ -14,6 +13,7 @@ import {
   startApiRequest,
   upsertToolRow,
 } from '@pi-code/webview/helpers/messages';
+import { buildToolSections } from '@pi-code/webview/utilities/tool';
 
 import type { ApiRequestChatMessage, ChatMessage, ToolChatMessage, ToolName } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';

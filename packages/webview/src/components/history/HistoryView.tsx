@@ -1,5 +1,5 @@
 import { ArrowLeft, Folder } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import { HistoryCard } from '@pi-code/webview/components/history/HistoryCard';
 import { HistoryFilter } from '@pi-code/webview/components/history/HistoryFilter';
@@ -46,16 +46,15 @@ export const HistoryView: FC<HistoryViewProps> = ({
 
   const { searchQuery, setSearchQuery, sortBy, setSortBy, currentPage, setCurrentPage, totalPages, filteredHistory, paginatedItems } = filter;
 
-  const onToggleSelectionMode = useCallback(() => setIsSelectionMode((prev) => !prev), [setIsSelectionMode]);
+  const onToggleSelectionMode = (): void => setIsSelectionMode((prev) => !prev);
 
-  // Selection handlers
-  const handleToggleSelection = useCallback((path: string) => {
+  const handleToggleSelection = (path: string): void => {
     setSelectedPaths((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]));
-  }, []);
+  };
 
   const isAllPageSelected = paginatedItems.length > 0 && paginatedItems.every((item) => selectedPaths.includes(item.path));
 
-  const handleSelectAllPage = useCallback(() => {
+  const handleSelectAllPage = (): void => {
     const pagePaths = paginatedItems.map((item) => item.path);
 
     if (isAllPageSelected) {
@@ -63,13 +62,13 @@ export const HistoryView: FC<HistoryViewProps> = ({
     } else {
       setSelectedPaths((prev) => Array.from(new Set([...prev, ...pagePaths])));
     }
-  }, [paginatedItems, isAllPageSelected]);
+  };
 
-  const handleDeleteSingle = useCallback((path: string) => {
+  const handleDeleteSingle = (path: string): void => {
     setDeleteConfirmPaths([path]);
-  }, []);
+  };
 
-  const handleConfirmDelete = useCallback(() => {
+  const handleConfirmDelete = (): void => {
     if (deleteConfirmPaths) {
       onDeleteTasks(deleteConfirmPaths);
       const deletedPathsSet = new Set(deleteConfirmPaths);
@@ -79,7 +78,7 @@ export const HistoryView: FC<HistoryViewProps> = ({
       }
     }
     setDeleteConfirmPaths(null);
-  }, [deleteConfirmPaths, onDeleteTasks, setSelectedPaths, setIsSelectionMode]);
+  };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden w-full h-full">

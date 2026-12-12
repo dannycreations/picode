@@ -29,8 +29,7 @@ export const useMermaidRender = (originalCode: string, enabled: boolean): UseMer
       ensureMermaidInitialized();
       const id = `mermaid-${Math.random().toString(36).substring(2)}`;
       mermaid
-        .parse(originalCode)
-        .then(() => mermaid.render(id, originalCode))
+        .render(id, originalCode)
         .then(({ svg }) => {
           if (cancelled) return;
           setSvgContent(svg);

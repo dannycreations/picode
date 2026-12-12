@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildGitContext, formatChangedFiles, resolveDiffCharBudget } from '@pi-code/extension/structures/commit-message/diff-context';
+import { buildGitContext, formatChangedFiles, resolveDiffByteBudget } from '@pi-code/extension/structures/commit-message/git';
 
 const files = [
   { relativePath: 'src/a.ts', isUntracked: false },
@@ -13,23 +13,23 @@ function buildDiff(fileCount: number, lineSize: number): string {
   );
 }
 
-describe('resolveDiffCharBudget', () => {
+describe('resolveDiffByteBudget', () => {
   it('grows with the model context window', () => {
-    const small = resolveDiffCharBudget(16_000, 800, 2048);
-    const large = resolveDiffCharBudget(200_000, 800, 2048);
+    const small = resolveDiffByteBudget(16_000, 800, 2048);
+    const large = resolveDiffByteBudget(200_000, 800, 2048);
 
     expect(large).toBeGreaterThan(small);
   });
 
   it('shrinks when the base prompt or output reserve grows', () => {
-    const base = resolveDiffCharBudget(32_000, 500, 1024);
+    const base = resolveDiffByteBudget(32_000, 500, 1024);
 
-    expect(resolveDiffCharBudget(32_000, 5_000, 1024)).toBeLessThan(base);
-    expect(resolveDiffCharBudget(32_000, 500, 4096)).toBeLessThan(base);
+    expect(resolveDiffByteBudget(32_000, 5_000, 1024)).toBeLessThan(base);
+    expect(resolveDiffByteBudget(32_000, 500, 4096)).toBeLessThan(base);
   });
 
   it('keeps a usable floor for tiny context windows', () => {
-    expect(resolveDiffCharBudget(1_000, 5_000, 10_000)).toBeGreaterThan(0);
+    expect(resolveDiffByteBudget(1_000, 5_000, 10_000)).toBeGreaterThan(0);
   });
 });
 

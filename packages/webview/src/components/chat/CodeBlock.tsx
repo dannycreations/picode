@@ -11,6 +11,7 @@ import { useThrottledValue } from '@pi-code/webview/hooks/useThrottledValue';
 
 import type { FC, ReactNode } from 'react';
 import type { ShikiTransformer } from 'shiki';
+import type { ExtendedLanguage } from '@pi-code/webview/components/chat/helpers/highlighter';
 
 const CODE_REFRESH_MS = 100;
 const CODE_BLOCK_BG_COLOR = 'var(--vscode-editor-background, var(--vscode-sideBar-background, rgb(30, 30, 30)))';
@@ -26,7 +27,7 @@ const PlainCode: FC<CodeBlockProps> = ({ source, language }) => (
   </pre>
 );
 
-const useShikiHighlighter = (source: string, language: string, enabled: boolean): ReactNode => {
+const useShikiHighlighter = (source: string, language: ExtendedLanguage, enabled: boolean): ReactNode => {
   const [highlightedCode, setHighlightedCode] = useState<ReactNode>(null);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { ChevronDown, ImageIcon, Sparkles } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { findModel, formatModelSelection, isSameModel } from '@pi-code/shared/core/protocol';
 import { containsIgnoreCase } from '@pi-code/shared/utilities/common';
@@ -71,7 +71,7 @@ const ModelDropdownMenu: FC<ModelDropdownMenuProps> = ({ models, currentModel, o
   );
 };
 
-export const ChatFooter = memo(() => {
+export const ChatFooter: FC = () => {
   const models = useChatStore((state) => state.models);
   const currentModel = useChatStore((state) => state.selectedModel);
   const currentThinkingLevel = useChatStore((state) => state.selectedThinkingLevel);
@@ -158,4 +158,4 @@ export const ChatFooter = memo(() => {
       )}
     </div>
   );
-});
+};

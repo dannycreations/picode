@@ -18,7 +18,10 @@ vi.mock('@pi-code/extension/core/settings', () => ({
   readEnvLevel: () => undefined,
 }));
 
-vi.mock('@pi-code/extension/structures/chat-command/command', () => ({ collectCommands: () => [] }));
+vi.mock('@pi-code/extension/structures/chat-command/invocation', () => ({
+  collectCommands: () => [],
+  injectResourceMessages: vi.fn(),
+}));
 
 const hoisted = vi.hoisted(() => ({ readDirectory: vi.fn(), stat: vi.fn() }));
 

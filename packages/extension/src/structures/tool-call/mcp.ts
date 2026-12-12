@@ -4,7 +4,7 @@ import { Type } from 'typebox';
 import { readOutputLimits } from '@pi-code/extension/core/settings';
 import { getActiveMcpConfig } from '@pi-code/extension/structures/agent-runtime/mcp/config';
 import { mcpGateway } from '@pi-code/extension/structures/agent-runtime/mcp/manager';
-import { toolError, toolErrorFrom, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
+import { runTool, toolError, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
 import { truncateAndRender } from '@pi-code/extension/utilities/truncate';
 
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
@@ -29,7 +29,7 @@ export const mcpTool = defineTool({
     ),
   }),
   async execute(_toolCallId, params, signal, onUpdate, ctx): Promise<AgentToolResult<McpDetails>> {
-    try {
+    return runTool(onUpdate, 'calling MCP', async () => {
       const config = getActiveMcpConfig();
 
       if (params.server !== undefined && config[params.server] !== undefined) {
@@ -44,13 +44,7 @@ export const mcpTool = defineTool({
       const outcome = await mcpGateway.dispatch(config, ctx.cwd, params, signal);
       const text = truncateAndRender(outcome.text, readOutputLimits());
       const details: McpDetails = { subtitle: outcome.subtitle };
-      const result = outcome.isError ? toolError(text, details) : toolResult(text, details);
-      onUpdate?.(result);
-      return result;
-    } catch (err) {
-      const result = toolErrorFrom(err, 'calling MCP');
-      onUpdate?.(result);
-      return result;
-    }
+      return outcome.isError ? toolError(text, details) : toolResult(text, details);
+    });
   },
 });

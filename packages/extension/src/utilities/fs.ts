@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { formatPathRelativeToCwdOrAbsolute, getCwdRelativePath } from '@earendil-works/pi-coding-agent';
@@ -177,6 +177,21 @@ export async function checkReadableFile(path: string): Promise<ReadableFileCheck
   }
 }
 
+// Prior text content for diffing a file about to be overwritten. Missing,
+// oversized, non-file, and binary priors all yield '' (nothing to diff
+// against); other failures throw so the caller can report them.
+export async function readExistingText(path: string): Promise<string> {
+  try {
+    const fileStat = await stat(path);
+    if (!fileStat.isFile() || fileStat.size > MAX_FILE_SIZE_BYTES) return '';
+    const content = await readFile(path, 'utf8');
+    return content.includes('\0') ? '' : content;
+  } catch (err) {
+    if (isEnoent(err)) return '';
+    throw err;
+  }
+}
+
 // Node reports missing paths with ENOENT; several callers treat that case as
 // expected rather than as a failure.
 export function isEnoent(err: unknown): boolean {
@@ -286,11 +301,11 @@ export function numberLines(lines: readonly string[], ranges: ReadonlyArray<Line
   return parts.join('\n');
 }
 
-export async function isBinaryFile(filePath: string, sampleBytes = 4096): Promise<boolean> {
-  const buffer = Buffer.alloc(sampleBytes);
+export async function isBinaryFile(filePath: string): Promise<boolean> {
+  const buffer = Buffer.alloc(4096);
   const handle = await open(filePath, 'r');
   try {
-    const { bytesRead } = await handle.read(buffer, 0, sampleBytes, 0);
+    const { bytesRead } = await handle.read(buffer, 0, 4096, 0);
     return buffer.subarray(0, bytesRead).includes(0);
   } finally {
     await handle.close();

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expandMentions } from '@pi-code/extension/structures/chat-command/mention';
-import { resolveCommitTag } from '@pi-code/extension/utilities/commit';
+import { resolveCommitTag } from '@pi-code/extension/utilities/git';
 import { standardizePath } from '@pi-code/shared/utilities/common';
 
 // expandMentions reads its truncation budget from app settings, which depend on
@@ -14,7 +14,7 @@ vi.mock('@pi-code/extension/core/settings', () => ({
 }));
 
 // Git history is an external process; the tag routing is what is under test here.
-vi.mock('@pi-code/extension/utilities/commit', () => ({ resolveCommitTag: vi.fn() }));
+vi.mock('@pi-code/extension/utilities/git', () => ({ resolveCommitTag: vi.fn() }));
 
 const resolveCommitTagMock = vi.mocked(resolveCommitTag);
 

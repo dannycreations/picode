@@ -120,6 +120,9 @@ export async function walkWorkspace(
     const relativePrefix = relative === '' ? '' : `${relative}/`;
 
     for (const { child, uri: childUri } of entries) {
+      // Past the limit the caller only learns that more existed, so stop
+      // collecting instead of walking the rest of the tree.
+      if (fileResults.length > limit) break;
       const childRelative = relativePrefix + child.name;
 
       if (repo) {
@@ -144,7 +147,7 @@ export async function walkWorkspace(
   // The tree is walked one level at a time, so only the current frontier is
   // held in memory and each level is read with a bounded number of workers.
   let level: UriNode[] = [{ uri: rootUri, relative: '', depth: 0, ignores: [] }];
-  while (level.length > 0) {
+  while (level.length > 0 && fileResults.length <= limit) {
     level = (await mapConcurrent(level, WALK_CONCURRENCY, undefined, processNode)).flat();
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildToolSections, getDiffStat, getFirstDiffLine, getToolFilePaths, getToolHeaderMeta, GROUP_TOOLS } from '@pi-code/shared/utilities/tool';
+import { buildToolSections, getDiffStat, getFirstDiffLine, getToolFilePaths, getToolHeaderMeta, GROUP_TOOLS } from '@pi-code/webview/utilities/tool';
 
 import type { ToolChatMessage } from '@pi-code/shared/core/types';
 

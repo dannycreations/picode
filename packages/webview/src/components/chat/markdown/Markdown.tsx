@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
@@ -144,14 +144,13 @@ export const Markdown = memo(({ markdown, search }: MarkdownProps) => {
   const [isHovering, setIsHovering] = useState(false);
 
   const throttledMarkdown = useThrottledValue(markdown ?? '', markdownRefreshMs(markdown ?? ''));
-  const deferredMarkdown = useDeferredValue(throttledMarkdown);
 
   if (!markdown) return null;
 
   return (
     <div onMouseEnter={() => setIsHovering(true)} onMouseLeave={() => setIsHovering(false)} className="relative w-full">
       <div className="break-words overflow-wrap-anywhere">
-        <MarkdownBlock markdown={deferredMarkdown} search={search} />
+        <MarkdownBlock markdown={throttledMarkdown} search={search} />
       </div>
       {isHovering && (
         <div className="absolute -bottom-1 right-2 animate-fade-in rounded z-10">
