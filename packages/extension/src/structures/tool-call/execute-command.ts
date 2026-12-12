@@ -8,6 +8,7 @@ import {
   formatSize,
   getShellConfig,
   resolvePath,
+  SHELL_COMMAND_ENV_VAR,
   stripAnsi,
   trackDetachedChildPid,
   truncateTail,
@@ -21,7 +22,7 @@ import { renderTruncatedText, spillToTempLog, tempLogPath } from '@pi-code/exten
 import { logger } from '@pi-code/shared/core/logger';
 import { standardizePath } from '@pi-code/shared/utilities/common';
 
-import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
+import type { AgentToolResult, ShellConfig } from '@earendil-works/pi-coding-agent';
 import type { SpawnOptions } from 'node:child_process';
 import type { WriteStream } from 'node:fs';
 import type { Readable } from 'node:stream';
@@ -46,7 +47,7 @@ function compactChunks(chunks: string[], start: number): number {
   return start;
 }
 
-function resolveBashShell(): { shell: string; args: string[] } | null {
+function resolveBashShell(): ShellConfig | null {
   try {
     return getShellConfig();
   } catch {
@@ -238,7 +239,18 @@ export const executeCommandTool = defineTool({
       };
 
       const bash = resolveBashShell();
-      const cp = bash ? spawn(bash.shell, [...bash.args, params.command], spawnOptions) : spawn(params.command, [], { ...spawnOptions, shell: true });
+      const transport = bash?.commandTransport ?? 'argv';
+      const cp = bash
+        ? spawn(bash.shell, transport === 'argv' ? [...bash.args, params.command] : bash.args, {
+            ...spawnOptions,
+            ...(transport === 'env' ? { env: { ...spawnOptions.env, [SHELL_COMMAND_ENV_VAR]: params.command } } : {}),
+            ...(transport === 'stdin' ? { stdio: ['pipe', 'pipe', 'pipe'] as SpawnOptions['stdio'] } : {}),
+          })
+        : spawn(params.command, [], { ...spawnOptions, shell: true });
+      if (transport === 'stdin') {
+        cp.stdin?.on('error', () => {});
+        cp.stdin?.end(params.command);
+      }
 
       if (cp.pid) trackDetachedChildPid(cp.pid);
 
