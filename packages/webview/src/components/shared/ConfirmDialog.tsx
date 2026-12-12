@@ -17,7 +17,7 @@ export const DELETE_TASK_DESCRIPTION = 'Are you sure you want to delete this tas
 interface ConfirmDialogProps {
   readonly isOpen: boolean;
   readonly title: string;
-  readonly description?: string;
+  readonly description: string;
   readonly warningText?: string;
   readonly confirmLabel?: string;
   readonly cancelLabel?: string;
@@ -90,7 +90,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = memo(
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          aria-describedby={description ? descriptionId : undefined}
+          aria-describedby={descriptionId}
           className={cn(
             'bg-vscode-editor-background border border-vscode-panel-border rounded-md w-full max-w-md overflow-hidden flex flex-col shadow-xl transition-all duration-150',
             isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0',
@@ -108,11 +108,9 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = memo(
           </div>
 
           <div className="p-4 flex flex-col gap-3 text-xs leading-relaxed text-vscode-foreground">
-            {description && (
-              <p id={descriptionId} className="m-0 text-vscode-foreground">
-                {description}
-              </p>
-            )}
+            <p id={descriptionId} className="m-0 text-vscode-foreground">
+              {description}
+            </p>
 
             {warningText && (
               <div className="text-vscode-errorForeground bg-vscode-input-background p-3 rounded border border-vscode-panel-border/50 text-xs">

@@ -131,8 +131,6 @@ interface ChatState {
   readonly searchResults: string[];
   readonly commitResults: CommitItem[] | null;
   readonly openedSettingsFromHistory: boolean;
-  readonly latestEpoch: Record<HistoryScope, number>;
-  readonly fetchedScopes: Set<HistoryScope>;
   readonly activeWorkspace: string;
   readonly workspaceFolders: WorkspaceFolderItem[];
 
@@ -168,6 +166,10 @@ export const useChatStore = create<ChatState>((set, get) => {
   let latestSearchQuery = '';
   let latestCommitQuery = '';
   let defaultModel: ModelSelection | undefined;
+  // History bookkeeping no component renders, so it stays out of reactive
+  // state: writing it must not notify subscribers.
+  let latestEpoch: Record<HistoryScope, number> = scopedRecord(() => 0);
+  let fetchedScopes = new Set<HistoryScope>(['current']);
 
   const messageHandlers: ExtensionMessageMap = {
     session_loaded: (msg) => {
@@ -397,20 +399,19 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
     archive_result: (msg) => {
       const { id, path, archived, title } = msg.payload;
+      // Archiving and unarchiving move the row the same way in both scopes;
+      // only the archive list itself is invalidated.
+      fetchedScopes.delete('archives');
+      fetchedScopes.delete('all');
       set((state) => {
         const item: HistoryItem = { id, path, task: title, timestamp: Date.now() };
         const next = { ...state.historyByScope };
-        // Archiving and unarchiving move the row the same way in both scopes;
-        // only the archive list itself is invalidated below.
         for (const scope of ['current', 'all'] as const) {
           const remaining = state.historyByScope[scope].filter((entry) => entry.id !== id);
           next[scope] = archived ? remaining : [item, ...remaining];
         }
         const activeTask = state.activeTask && state.activeTask.id === id ? { ...state.activeTask, path, isArchived: archived } : state.activeTask;
-        const fetchedScopes = new Set(state.fetchedScopes);
-        fetchedScopes.delete('archives');
-        fetchedScopes.delete('all');
-        return { historyByScope: next, activeTask, fetchedScopes };
+        return { historyByScope: next, activeTask };
       });
     },
     show_settings: (_msg) => {
@@ -430,9 +431,9 @@ export const useChatStore = create<ChatState>((set, get) => {
         commands,
         selectedModel: toSelection(selectedModel),
         selectedThinkingLevel: default_thinking_level ?? null,
-        fetchedScopes: new Set<HistoryScope>(['current']),
-        latestEpoch: scopedRecord(() => 0),
       });
+      fetchedScopes = new Set<HistoryScope>(['current']);
+      latestEpoch = scopedRecord(() => 0);
     },
     commands_data: (msg) => {
       set({ commands: msg.payload.commands });
@@ -454,11 +455,11 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
     history_data: (msg) => {
       const { scope, epoch, items } = msg.payload;
-      const prevEpoch = get().latestEpoch[scope];
+      const prevEpoch = latestEpoch[scope];
       if (epoch < prevEpoch) return;
       const isNewRefresh = epoch > prevEpoch;
+      latestEpoch = { ...latestEpoch, [scope]: epoch };
       set((state) => ({
-        latestEpoch: { ...state.latestEpoch, [scope]: epoch },
         historyByScope: {
           ...state.historyByScope,
           [scope]: isNewRefresh ? items : [...state.historyByScope[scope], ...items],
@@ -518,8 +519,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     searchResults: [],
     commitResults: null,
     openedSettingsFromHistory: false,
-    latestEpoch: scopedRecord(() => 0),
-    fetchedScopes: new Set<HistoryScope>(['current']),
     activeWorkspace: '',
     workspaceFolders: [],
 
@@ -556,11 +555,8 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
 
     getHistory: (scope) => {
-      const fetched = get().fetchedScopes;
-      if (fetched.has(scope)) return;
-      const next = new Set(fetched);
-      next.add(scope);
-      set({ fetchedScopes: next });
+      if (fetchedScopes.has(scope)) return;
+      fetchedScopes.add(scope);
       get().send({ type: 'get_history', scope });
     },
 
@@ -642,12 +638,12 @@ export const useChatStore = create<ChatState>((set, get) => {
     // during the window before init_data arrives.
     selectWorkspace: (path) => {
       if (path === get().activeWorkspace) return;
+      fetchedScopes = new Set<HistoryScope>(['current']);
       set({
         activeWorkspace: path,
         historyByScope: scopedRecord<HistoryItem[]>(() => []),
         searchResults: [],
         commitResults: null,
-        fetchedScopes: new Set<HistoryScope>(['current']),
       });
       get().send({ type: 'select_workspace', path });
       get().send({ type: 'init' });

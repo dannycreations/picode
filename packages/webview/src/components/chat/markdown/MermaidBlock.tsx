@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { logger } from '@pi-code/shared/core/logger';
@@ -20,7 +20,6 @@ interface MermaidBlockProps {
 }
 
 export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
   const [showModal, setShowModal] = useState(false);
   const [modalViewMode, setModalViewMode] = useState<ViewMode>('diagram');
   const [isErrorExpanded, setIsErrorExpanded] = useState(false);
@@ -36,7 +35,7 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
 
   const handleSave = async (e: MouseEvent) => {
     e.stopPropagation();
-    const svgEl = containerRef.current?.querySelector('svg');
+    const svgEl = rootRef.current?.querySelector('svg');
     if (!svgEl) return;
 
     try {
@@ -92,7 +91,6 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
           onMouseLeave={() => setIsHovering(false)}
         >
           <div
-            ref={containerRef}
             className={cn(
               'min-h-[20px] transition-opacity duration-200 cursor-pointer flex justify-center max-h-[300px] p-4 w-full',
               isLoading ? 'opacity-30' : 'opacity-100',

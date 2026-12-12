@@ -58,7 +58,6 @@ const useShikiHighlighter = (source: string, language: string, enabled: boolean)
         ] as ShikiTransformer[],
       });
 
-      if (!isMounted) return;
       setHighlightedCode(toJsxRuntime(hast, { Fragment, jsx, jsxs }));
     };
 

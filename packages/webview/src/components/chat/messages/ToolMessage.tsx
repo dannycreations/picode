@@ -70,7 +70,6 @@ const DiffStat: FC<{ content?: string; className?: string }> = ({ content, class
 
 interface ToolSectionProps {
   readonly section: ToolSection;
-  readonly defaultOpen: boolean;
   readonly isFirst: boolean;
   readonly isLast: boolean;
   readonly showTimer: boolean;
@@ -88,7 +87,6 @@ interface ToolSectionProps {
 const ToolSection: FC<ToolSectionProps> = memo(
   ({
     section: { id, title, subtitle, content, language, openPath, status },
-    defaultOpen,
     isFirst,
     isLast,
     showTimer,
@@ -102,7 +100,7 @@ const ToolSection: FC<ToolSectionProps> = memo(
     onOpenFile,
     onOpenSubagent,
   }) => {
-    const [open, setOpen] = useState(defaultOpen);
+    const [open, setOpen] = useState(false);
     const hasContent = !!content && hasVisibleText(content);
     const isApproval = status === 'approval';
 
@@ -342,7 +340,6 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
               <Fragment key={index}>
                 <ToolSection
                   section={rendered.section}
-                  defaultOpen={false}
                   isFirst={index === 0}
                   isLast={renderedSections.length === 1 && !rendered.approvalMessage}
                   showTimer={rendered.showTimer}

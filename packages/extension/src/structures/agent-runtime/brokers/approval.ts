@@ -26,10 +26,6 @@ export function clearApprovalDuration(toolCallId: string): void {
   approvalDurations.delete(toolCallId);
 }
 
-function clearAllApprovalDurations(): void {
-  approvalDurations.clear();
-}
-
 export function recordApprovalDuration(toolCallId: string, durationMs: number): void {
   approvalDurations.set(toolCallId, durationMs);
 }
@@ -69,6 +65,6 @@ export function denyApproval(id: string): void {
 }
 
 export function cancelAllApprovals(): void {
-  clearAllApprovalDurations();
+  approvalDurations.clear();
   approvals.cancelAll(false);
 }

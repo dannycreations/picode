@@ -42,6 +42,16 @@ async function runGit(cwd: string, args: readonly string[]): Promise<string> {
   });
 }
 
+// A failed prune leaves a stale registration that git tolerates, so neither
+// caller needs to hear about it.
+async function pruneWorktree(baseRoot: string): Promise<void> {
+  try {
+    await runGit(baseRoot, ['worktree', 'prune']);
+  } catch {
+    // Best effort only.
+  }
+}
+
 export async function removeWorktreeDirectory(worktree: IsolatedWorktree): Promise<void> {
   try {
     await runGit(worktree.baseRoot, ['worktree', 'remove', '--force', worktree.path]);
@@ -49,11 +59,7 @@ export async function removeWorktreeDirectory(worktree: IsolatedWorktree): Promi
     logger.warn('Could not remove git worktree cleanly; deleting the directory directly.', err);
   }
   await rm(worktree.path, { recursive: true, force: true }).catch((err) => logger.warn('Could not delete worktree directory:', err));
-  try {
-    await runGit(worktree.baseRoot, ['worktree', 'prune']);
-  } catch {
-    // Best effort only.
-  }
+  await pruneWorktree(worktree.baseRoot);
 }
 
 export async function createIsolatedWorktree(baseCwd: string): Promise<IsolatedWorktree | null> {
@@ -106,11 +112,7 @@ export async function createIsolatedWorktree(baseCwd: string): Promise<IsolatedW
   } catch (err) {
     logger.error('Failed to create an isolated worktree; falling back to the shared workspace.', err);
     await rm(worktreePath, { recursive: true, force: true }).catch(() => undefined);
-    try {
-      await runGit(baseRoot, ['worktree', 'prune']);
-    } catch {
-      // Best effort only.
-    }
+    await pruneWorktree(baseRoot);
     return null;
   }
 }

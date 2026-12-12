@@ -64,6 +64,20 @@ describe('useChatStore compaction', () => {
   });
 });
 
+describe('history pagination epochs', () => {
+  const item = (id: string) => ({ id, path: `/${id}.json`, task: id, timestamp: 1 });
+
+  it('ignores a stale page and appends a page that repeats the current epoch', () => {
+    // The archives scope starts untouched in this module-singleton store.
+    apply([{ type: 'history_data', payload: { scope: 'archives', epoch: 2, items: [item('a')] } }]);
+    apply([{ type: 'history_data', payload: { scope: 'archives', epoch: 1, items: [item('b')] } }]);
+    expect(useChatStore.getState().historyByScope.archives.map((entry) => entry.id)).toEqual(['a']);
+
+    apply([{ type: 'history_data', payload: { scope: 'archives', epoch: 2, items: [item('c')] } }]);
+    expect(useChatStore.getState().historyByScope.archives.map((entry) => entry.id)).toEqual(['a', 'c']);
+  });
+});
+
 const model = (id: string, thinkingLevels: ModelItem['thinkingLevels'], provider = 'test'): ModelItem => ({
   id,
   name: id,
