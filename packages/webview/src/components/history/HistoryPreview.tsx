@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { HistoryCard } from '@pi-code/webview/components/history/HistoryCard';
 import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
@@ -16,6 +16,11 @@ interface HistoryPreviewProps {
 export const HistoryPreview: FC<HistoryPreviewProps> = ({ history, onSelectTask, onViewAllHistory, onDeleteTask }) => {
   const [deleteConfirmPath, setDeleteConfirmPath] = useState<string | null>(null);
 
+  // History streams in batches that are newest-first only within each batch,
+  // so arrival order is not recency order. Sort a copy here; the memoized
+  // history identity keeps this from re-running on unrelated renders.
+  const recentTasks = useMemo(() => [...history].sort((a, b) => b.timestamp - a.timestamp).slice(0, 3), [history]);
+
   const handleDeleteSingle = useCallback((path: string) => {
     setDeleteConfirmPath(path);
   }, []);
@@ -30,7 +35,7 @@ export const HistoryPreview: FC<HistoryPreviewProps> = ({ history, onSelectTask,
       </div>
 
       <div className="flex flex-col gap-2">
-        {history.slice(0, 3).map((item) => (
+        {recentTasks.map((item) => (
           <HistoryCard key={item.id} item={item} onClick={() => onSelectTask(item)} onDelete={handleDeleteSingle} />
         ))}
       </div>

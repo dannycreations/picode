@@ -1,7 +1,10 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDefaultModelSelection } from '@pi-code/extension/core/settings';
-import { getInitData, refreshModelCatalog } from '@pi-code/extension/structures/agent-webview/session';
+import { getInitData, refreshModelCatalog, streamHistory } from '@pi-code/extension/structures/agent-webview/session';
 import { logger } from '@pi-code/shared/core/logger';
 
 import type { Api, Model } from '@earendil-works/pi-ai';
@@ -16,6 +19,15 @@ vi.mock('@pi-code/extension/core/settings', () => ({
 }));
 
 vi.mock('@pi-code/extension/structures/chat-command/command', () => ({ collectCommands: () => [] }));
+
+const hoisted = vi.hoisted(() => ({ readDirectory: vi.fn(), stat: vi.fn() }));
+
+vi.mock('vscode', () => ({
+  FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+  Uri: { file: (path: string) => ({ fsPath: path }) },
+  window: { showWarningMessage: vi.fn(), showSaveDialog: vi.fn(async () => undefined) },
+  workspace: { fs: { readDirectory: hoisted.readDirectory, stat: hoisted.stat } },
+}));
 
 const model = (provider: string, id: string): Model<Api> =>
   ({ provider, id, name: `${provider} ${id}`, contextWindow: 200_000, input: ['text'] }) as unknown as Model<Api>;
@@ -125,5 +137,75 @@ describe('refreshModelCatalog', () => {
 
     expect(models?.map((entry) => `${entry.provider}/${entry.id}`)).toEqual(['ext-zen/big-pickle']);
     expect(warn).toHaveBeenCalledWith('Model catalog refresh failed for provider "ext-kilo": Kilo models request failed: 503');
+  });
+});
+
+describe('streamHistory', () => {
+  // One workspace directory per session, so discovery has to list far more
+  // directories than fit in the first batch. The count stays above the
+  // 24-directory discovery batch, so a regression to listing everything
+  // before the first yield fails the read-count assertion below.
+  const WORKSPACE_COUNT = 30;
+
+  let agentDir = '';
+  let previousAgentDir: string | undefined;
+
+  beforeEach(async () => {
+    hoisted.readDirectory.mockImplementation(async (uri: { fsPath: string }) => {
+      const dirents = await readdir(uri.fsPath, { withFileTypes: true });
+      return dirents.map((dirent): [string, number] => [dirent.name, dirent.isDirectory() ? 2 : dirent.isFile() ? 1 : 64]);
+    });
+    // The file number stands in for mtime so newest-first ordering inside a
+    // batch is deterministic regardless of filesystem timestamp resolution.
+    hoisted.stat.mockImplementation(async (uri: { fsPath: string }) => {
+      const match = /session-(\d+)\.jsonl$/.exec(uri.fsPath);
+      return { mtime: 1_000_000 + Number(match?.[1] ?? 0) * 1000 };
+    });
+
+    previousAgentDir = process.env['PI_CODING_AGENT_DIR'];
+    agentDir = await mkdtemp(join(tmpdir(), 'pi-code-history-'));
+    process.env['PI_CODING_AGENT_DIR'] = agentDir;
+
+    for (let index = 0; index < WORKSPACE_COUNT; index++) {
+      const dir = join(agentDir, 'sessions', `--ws-${index}--`);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, `session-${index}.jsonl`),
+        [
+          JSON.stringify({ type: 'session', id: `id-${index}`, timestamp: '2026-01-01T00:00:00.000Z' }),
+          JSON.stringify({ type: 'message', message: { role: 'user', content: `task ${index}` } }),
+          '',
+        ].join('\n'),
+      );
+    }
+  });
+
+  afterEach(async () => {
+    if (previousAgentDir === undefined) delete process.env['PI_CODING_AGENT_DIR'];
+    else process.env['PI_CODING_AGENT_DIR'] = previousAgentDir;
+    await rm(agentDir, { recursive: true, force: true });
+  });
+
+  it('yields its first chunk before every workspace directory has been listed', async () => {
+    const history = streamHistory('C:/workspace', 'all');
+
+    const first = await history.next();
+    if (first.done) throw new Error('streamHistory yielded no chunk');
+    const firstItems = first.value;
+    expect(firstItems.length).toBeGreaterThan(0);
+    // Newest-first inside the first batch, by the fabricated mtimes.
+    const timestamps = firstItems.map((item) => item.timestamp);
+    expect(timestamps).toEqual([...timestamps].sort((a, b) => b - a));
+
+    const readsAtFirstChunk = hoisted.readDirectory.mock.calls.length;
+    const remaining: string[] = [];
+    for await (const chunk of history) {
+      remaining.push(...chunk.map((item) => item.id));
+    }
+
+    // One root listing plus one per workspace directory is the full drain.
+    expect(hoisted.readDirectory.mock.calls.length).toBe(WORKSPACE_COUNT + 1);
+    expect(readsAtFirstChunk).toBeLessThan(WORKSPACE_COUNT + 1);
+    expect(new Set([...firstItems.map((item) => item.id), ...remaining]).size).toBe(WORKSPACE_COUNT);
   });
 });

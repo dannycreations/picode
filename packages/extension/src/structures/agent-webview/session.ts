@@ -26,6 +26,8 @@ const SESSIONS_DIR_NAME = 'sessions';
 export const SESSION_FILE_UNAVAILABLE = 'The session file for this task is not available yet.';
 
 const MAX_PREVIEW_LINES = 2000;
+const HISTORY_DIR_BATCH = 24;
+const HISTORY_FILE_BATCH = 48;
 const HISTORY_PREVIEW_CHUNK = 12;
 const HISTORY_PREVIEW_CONCURRENCY = 6;
 
@@ -214,49 +216,50 @@ export async function loadSessionDetails(
 }
 
 export async function* streamHistory(cwd: string, scope: HistoryScope): AsyncGenerator<HistoryItem[]> {
-  const files: string[] = [];
+  let dirs: string[];
   if (scope === 'current') {
-    files.push(...(await listJsonlFiles(getCurrentSessionDir(cwd))));
+    dirs = [getCurrentSessionDir(cwd)];
   } else {
     const root = scope === 'archives' ? join(getAgentDir(), ARCHIVES_DIR_NAME) : join(getAgentDir(), SESSIONS_DIR_NAME);
     if (!existsSync(root)) return;
     const entries = await workspace.fs.readDirectory(Uri.file(root));
-    const nested = await Promise.all(
-      entries
-        .filter(([, type]) => type === FileType.Directory || (type & FileType.SymbolicLink) !== 0)
-        .map(([name]) => listJsonlFiles(join(root, name))),
-    );
-    for (const group of nested) {
-      files.push(...group);
-    }
+    dirs = entries.filter(([, type]) => type === FileType.Directory || (type & FileType.SymbolicLink) !== 0).map(([name]) => join(root, name));
   }
 
-  // One cheap stat per file so we can stream newest-first without reading full
-  // contents up front.
-  const metas = (
-    await mapConcurrent(files, HISTORY_PREVIEW_CONCURRENCY, undefined, async (path) => {
-      try {
-        const stat = await workspace.fs.stat(Uri.file(path));
-        return { path, mtime: typeof stat.mtime === 'number' ? stat.mtime : 0 };
-      } catch {
-        return null;
+  for (let dirStart = 0; dirStart < dirs.length; dirStart += HISTORY_DIR_BATCH) {
+    const files = (await Promise.all(dirs.slice(dirStart, dirStart + HISTORY_DIR_BATCH).map(listJsonlFiles))).flat();
+
+    for (let fileStart = 0; fileStart < files.length; fileStart += HISTORY_FILE_BATCH) {
+      // One cheap stat per file so each batch streams newest-first without
+      // reading full contents up front.
+      const metas = (
+        await mapConcurrent(files.slice(fileStart, fileStart + HISTORY_FILE_BATCH), HISTORY_PREVIEW_CONCURRENCY, undefined, async (path) => {
+          try {
+            const stat = await workspace.fs.stat(Uri.file(path));
+            return { path, mtime: typeof stat.mtime === 'number' ? stat.mtime : 0 };
+          } catch {
+            return null;
+          }
+        })
+      ).filter((meta): meta is { path: string; mtime: number } => meta !== null);
+      metas.sort((a, b) => b.mtime - a.mtime);
+
+      // Previews are the expensive step (a file open and scan per session), so
+      // each window is read and yielded on its own. Waiting for every preview
+      // before the first yield is what left the history page empty until the
+      // last of a thousand sessions had been read.
+      for (let metaStart = 0; metaStart < metas.length; metaStart += HISTORY_PREVIEW_CHUNK) {
+        const previews = await mapConcurrent(
+          metas.slice(metaStart, metaStart + HISTORY_PREVIEW_CHUNK),
+          HISTORY_PREVIEW_CONCURRENCY,
+          undefined,
+          (meta) => readSessionPreview(meta.path, meta.mtime),
+        );
+        const items = previews.filter((preview): preview is HistoryItem => preview !== null);
+        if (items.length > 0) yield items;
       }
-    })
-  ).filter((meta): meta is { path: string; mtime: number } => meta !== null);
-  metas.sort((a, b) => b.mtime - a.mtime);
-
-  const previews = await mapConcurrent(metas, HISTORY_PREVIEW_CONCURRENCY, undefined, (meta) => readSessionPreview(meta.path, meta.mtime));
-
-  let chunk: HistoryItem[] = [];
-  for (const preview of previews) {
-    if (!preview) continue;
-    chunk.push(preview);
-    if (chunk.length >= HISTORY_PREVIEW_CHUNK) {
-      yield chunk;
-      chunk = [];
     }
   }
-  if (chunk.length > 0) yield chunk;
 }
 
 export async function deleteSessions(paths: string[]): Promise<void> {
