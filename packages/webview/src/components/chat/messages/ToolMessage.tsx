@@ -48,12 +48,8 @@ const ElapsedTimer: FC<ElapsedTimerProps> = ({ startTs, isRunning, duration, rev
   );
 };
 
-function removePattern(list: readonly string[], pattern: string): string[] {
-  return list.filter((entry) => entry !== pattern);
-}
-
 function togglePattern(list: readonly string[], pattern: string): string[] {
-  return list.includes(pattern) ? removePattern(list, pattern) : [...list, pattern];
+  return list.includes(pattern) ? list.filter((entry) => entry !== pattern) : [...list, pattern];
 }
 
 const DiffStat: FC<{ content?: string; className?: string }> = ({ content, className }) => {
@@ -280,14 +276,13 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
 
   const onTogglePattern = (pattern: string, allow: boolean): void => {
     if (!patternConfig) return;
-    const current = useChatStore.getState().settings;
-    const allowed = (current?.[patternConfig.allowKey] as readonly string[] | undefined) ?? [];
-    const denied = (current?.[patternConfig.denyKey] as readonly string[] | undefined) ?? [];
+    const allowed = patternConfig.allowedPatterns;
+    const denied = patternConfig.deniedPatterns;
     // The two lists are exclusive, because a denial outranks an approval. The
     // newest decision wins, so approving clears a deny and denying clears an
     // approval for the same pattern.
-    const nextAllowed = allow ? togglePattern(allowed, pattern) : removePattern(allowed, pattern);
-    const nextDenied = allow ? removePattern(denied, pattern) : togglePattern(denied, pattern);
+    const nextAllowed = allow ? togglePattern(allowed, pattern) : allowed.filter((entry) => entry !== pattern);
+    const nextDenied = allow ? denied.filter((entry) => entry !== pattern) : togglePattern(denied, pattern);
     useChatStore.getState().send({
       type: 'update_settings',
       settings: { [patternConfig.allowKey]: nextAllowed, [patternConfig.denyKey]: nextDenied } as Partial<AppSettings>,

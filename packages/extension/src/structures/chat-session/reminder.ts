@@ -1,7 +1,5 @@
 import { contentText } from '@earendil-works/pi-ai';
 
-import { startsWithIgnoringLeadingWhitespace } from '@pi-code/shared/utilities/common';
-
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
@@ -36,7 +34,7 @@ export function formatTodoReminder(todoList?: TodoItem[]): string {
 }
 
 export function hasReminders(msg: AgentMessage): boolean {
-  return msg.role === 'user' && startsWithIgnoringLeadingWhitespace(contentText(msg.content), TODO_REMINDER_SECTION);
+  return msg.role === 'user' && contentText(msg.content).trimStart().startsWith(TODO_REMINDER_SECTION);
 }
 
 export function withTodoProgress(messages: readonly AgentMessage[], todoList?: TodoItem[]): AgentMessage[] {

@@ -35,28 +35,34 @@ function buildUserMessage(text: string, attachments: Attachment[]): ChatMessage 
   return { id: crypto.randomUUID(), sender: 'user', text, attachments, timestamp: Date.now() };
 }
 
-export const useChatActions = (pendingQuestionId: string | undefined): UseChatActionsReturn => {
-  const handleAnswerQuestion = useCallback((questionId: string, text: string, attachments: Attachment[] = []): void => {
-    const answer = sendablePrompt(text, attachments);
-    if (answer === null) return;
+export const useChatActions = (pendingQuestionId: string | undefined, scrollToBottom: () => void): UseChatActionsReturn => {
+  // Acting on a row means the user is engaged with the newest output, so
+  // re-engage bottom-follow before the response to that action arrives.
+  const handleAnswerQuestion = useCallback(
+    (questionId: string, text: string, attachments: Attachment[] = []): void => {
+      const answer = sendablePrompt(text, attachments);
+      if (answer === null) return;
+      scrollToBottom();
 
-    const outgoing = outgoingAttachments(attachments);
+      const outgoing = outgoingAttachments(attachments);
 
-    useChatStore.setState((state) => ({
-      isRunning: true,
-      activeTask: state.activeTask
-        ? {
-            ...state.activeTask,
-            messages: patchMessage(state.activeTask.messages, questionId, {
-              toolStatus: 'completed',
-              diff: answer,
-              ...(outgoing && { attachments: outgoing }),
-            }),
-          }
-        : null,
-    }));
-    useChatStore.getState().send({ type: 'question_response', question_id: questionId, text: answer, attachments: outgoing });
-  }, []);
+      useChatStore.setState((state) => ({
+        isRunning: true,
+        activeTask: state.activeTask
+          ? {
+              ...state.activeTask,
+              messages: patchMessage(state.activeTask.messages, questionId, {
+                toolStatus: 'completed',
+                diff: answer,
+                ...(outgoing && { attachments: outgoing }),
+              }),
+            }
+          : null,
+      }));
+      useChatStore.getState().send({ type: 'question_response', question_id: questionId, text: answer, attachments: outgoing });
+    },
+    [scrollToBottom],
+  );
 
   const handleSendPrompt = useCallback(
     (text: string, attachments: Attachment[]): void => {
@@ -138,13 +144,17 @@ export const useChatActions = (pendingQuestionId: string | undefined): UseChatAc
     });
   }, []);
 
-  const handleToolResponse = useCallback((msgId: string, approved: boolean): void => {
-    const store = useChatStore.getState();
-    // The approval can sit in the task and in the sub-agent session at once,
-    // so both copies are settled here; answering also marks the task running.
-    store.respondToApproval(msgId, approved);
-    store.send({ type: 'tool_response', approval_id: msgId, approved });
-  }, []);
+  const handleToolResponse = useCallback(
+    (msgId: string, approved: boolean): void => {
+      scrollToBottom();
+      const store = useChatStore.getState();
+      // The approval can sit in the task and in the sub-agent session at once,
+      // so both copies are settled here; answering also marks the task running.
+      store.respondToApproval(msgId, approved);
+      store.send({ type: 'tool_response', approval_id: msgId, approved });
+    },
+    [scrollToBottom],
+  );
 
   const handleCancelTask = useCallback((): void => {
     useChatStore.getState().send({ type: 'cancel_task' });

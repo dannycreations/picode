@@ -30,19 +30,11 @@ const liveSubagents = new Map<string, LiveSubagentEntry>();
 
 // The live registry is the only record of which sessions belong to sub-agents;
 // concurrency is capped at three, so a scan beats keeping a second map in sync.
-function liveEntryForSession(sessionId: string): LiveSubagentEntry | undefined {
+export function liveSubagentForSession(sessionId: string): LiveSubagent | undefined {
   for (const entry of liveSubagents.values()) {
     if (entry.session?.sessionId === sessionId) return entry;
   }
   return undefined;
-}
-
-export function isSubagentSession(sessionId: string): boolean {
-  return liveEntryForSession(sessionId) !== undefined;
-}
-
-export function getSubagentSession(sessionId: string): string | undefined {
-  return liveEntryForSession(sessionId)?.toolCallId;
 }
 
 type SessionsListener = (toolCallIds: readonly string[]) => void;

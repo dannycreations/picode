@@ -1,3 +1,5 @@
+import type { TextAttachment } from '@pi-code/shared/core/types';
+
 // CommonMark fenced code blocks: up to three leading spaces, then three or more
 // backticks or tildes. Backtick fences may not carry a backtick in the info string.
 const OPENING_FENCE = /^ {0,3}(?:(`{3,})(?![^`]*`)|(~{3,}))[ \t]*(\S*)/;
@@ -70,4 +72,13 @@ export function wrapCodeBlock(content: string, language?: string): string {
   const fence = content.includes('```') ? '````' : '```';
   const info = language ? `${language}` : '';
   return [`${fence}${info}`, content.trim(), fence].join('\n');
+}
+
+export function parseTextAttachment(content: unknown): TextAttachment | null {
+  if (typeof content !== 'string') return null;
+
+  const block = findFencedBlock(content.trim(), true);
+  if (!block?.terminated) return null;
+
+  return block.language ? { kind: 'text', content: block.content, language: block.language } : { kind: 'text', content: block.content };
 }

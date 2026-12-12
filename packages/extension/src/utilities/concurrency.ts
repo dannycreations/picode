@@ -1,20 +1,6 @@
 export async function mapConcurrent<T, R>(
   items: readonly T[],
   limit: number,
-  signal: undefined,
-  run: (item: T) => Promise<R>,
-  onResult?: (results: readonly (R | undefined)[]) => void,
-): Promise<R[]>;
-export async function mapConcurrent<T, R>(
-  items: readonly T[],
-  limit: number,
-  signal: AbortSignal | undefined,
-  run: (item: T) => Promise<R>,
-  onResult?: (results: readonly (R | undefined)[]) => void,
-): Promise<Array<R | undefined>>;
-export async function mapConcurrent<T, R>(
-  items: readonly T[],
-  limit: number,
   signal: AbortSignal | undefined,
   run: (item: T) => Promise<R>,
   onResult?: (results: readonly (R | undefined)[]) => void,

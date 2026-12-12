@@ -7,7 +7,7 @@ import type { AppSettings } from '@pi-code/shared/core/settings';
 
 const mocks = vi.hoisted(() => ({
   requestApproval: vi.fn(),
-  getSubagentSession: vi.fn(),
+  liveSubagentForSession: vi.fn(),
 }));
 
 vi.mock('@pi-code/extension/core/settings', () => ({
@@ -21,7 +21,7 @@ vi.mock('@pi-code/extension/structures/agent-runtime/brokers/approval', async (i
 
 vi.mock('@pi-code/extension/structures/agent-runtime/brokers/subagent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pi-code/extension/structures/agent-runtime/brokers/subagent')>()),
-  getSubagentSession: mocks.getSubagentSession,
+  liveSubagentForSession: mocks.liveSubagentForSession,
 }));
 
 const DEFAULT_SETTINGS = defaultSettings();
@@ -32,7 +32,7 @@ let activeSettings: AppSettings;
 beforeEach(() => {
   activeSettings = DEFAULT_SETTINGS;
   mocks.requestApproval.mockReset();
-  mocks.getSubagentSession.mockReset();
+  mocks.liveSubagentForSession.mockReset();
   mocks.requestApproval.mockResolvedValue(true);
 });
 
@@ -129,7 +129,7 @@ describe('createPolicyExtension tool_call gating', () => {
   });
 
   it('hands mixed read decisions to the user and passes the delegating call id', async () => {
-    mocks.getSubagentSession.mockReturnValue('parent-1');
+    mocks.liveSubagentForSession.mockReturnValue({ toolCallId: 'parent-1' });
     const files = [{ path: 'inside.ts' }, { path: '/etc/other.conf' }];
 
     expect(await decide('read_file', { files })).toEqual({ block: false });

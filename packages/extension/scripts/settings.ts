@@ -16,7 +16,6 @@ interface ConfigurationProperty {
   readonly minimum?: number;
   readonly maximum?: number;
   readonly description?: string;
-  readonly markdownDescription?: string;
 }
 
 interface ManifestSettings {
@@ -26,19 +25,16 @@ interface ManifestSettings {
 
 function buildProperty(key: SettingKey): ConfigurationProperty {
   const spec = getSettingSpec(key);
-  // Backticks are the only markup used in schema descriptions, so plain text
-  // stays on `description` and keeps the settings UI free of markdown parsing.
-  const text = spec.description.includes('`') ? { markdownDescription: spec.description } : { description: spec.description };
 
   switch (spec.type) {
     case 'boolean':
-      return { type: 'boolean', default: spec.default, ...text };
+      return { type: 'boolean', default: spec.default, description: spec.description };
     case 'number':
-      return { type: 'number', default: spec.default, minimum: spec.minimum, maximum: spec.maximum, ...text };
+      return { type: 'number', default: spec.default, minimum: spec.minimum, maximum: spec.maximum, description: spec.description };
     case 'string':
-      return { type: 'string', default: spec.default, ...text };
+      return { type: 'string', default: spec.default, description: spec.description };
     case 'string[]':
-      return { type: 'array', items: { type: 'string' }, default: [...spec.default], ...text };
+      return { type: 'array', items: { type: 'string' }, default: [...spec.default], description: spec.description };
   }
 }
 

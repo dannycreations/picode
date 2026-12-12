@@ -1,6 +1,6 @@
 import { Cog, Database, ShieldCheck, Sparkles } from 'lucide-react';
 
-import { getSettingSpec } from '@pi-code/shared/core/settings';
+import { getSettingSpec, SETTING_KEYS } from '@pi-code/shared/core/settings';
 import { containsIgnoreCase } from '@pi-code/shared/utilities/common';
 
 import type { SettingKey } from '@pi-code/shared/core/settings';
@@ -80,13 +80,12 @@ export const SETTING_FIELDS: SettingFieldRegistry = {
   maxToolOutputSizeKb: { tab: 'context', label: 'Tool output size limit', slider: { step: 5, unit: 'KB' } },
 };
 
-const FIELD_KEYS = Object.keys(SETTING_FIELDS) as readonly SettingKey[];
 const ROOT_KEYS_BY_TAB = new Map<SettingsTabId, SettingKey[]>();
 const CHILD_KEYS_BY_PARENT = new Map<SettingKey, SettingKey[]>();
 
 // The registry is static, so the tab/child groupings are built once instead
 // of filtering the whole registry on every call.
-for (const key of FIELD_KEYS) {
+for (const key of SETTING_KEYS) {
   const field = SETTING_FIELDS[key];
   if (field.parent) {
     const siblings = CHILD_KEYS_BY_PARENT.get(field.parent) ?? [];
@@ -122,9 +121,9 @@ export function matchesQuery(key: SettingKey, query: string): boolean {
 // match shows its whole subtree). Computed once per query; the recursive
 // per-node visibility walk it replaces rescanned the tree on every render.
 export function getVisibleFieldKeys(query: string): ReadonlySet<SettingKey> {
-  if (!query.trim()) return new Set(FIELD_KEYS);
+  if (!query.trim()) return new Set(SETTING_KEYS);
 
-  const visible = new Set<SettingKey>(FIELD_KEYS.filter((key) => matchesQuery(key, query)));
+  const visible = new Set<SettingKey>(SETTING_KEYS.filter((key) => matchesQuery(key, query)));
   for (const key of [...visible]) {
     let parent = SETTING_FIELDS[key].parent;
     while (parent) {

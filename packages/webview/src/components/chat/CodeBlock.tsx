@@ -76,7 +76,6 @@ const useShikiHighlighter = (source: string, language: ExtendedLanguage, enabled
 };
 
 export const CodeBlock = memo(({ source, language }: CodeBlockProps) => {
-  const [isHovered, setIsHovered] = useState(false);
   const { ref: codeBlockRef, hasBeenVisible } = useInViewport<HTMLDivElement>();
 
   const throttledSource = useThrottledValue(source, CODE_REFRESH_MS);
@@ -89,9 +88,7 @@ export const CodeBlock = memo(({ source, language }: CodeBlockProps) => {
   return (
     <div
       ref={codeBlockRef}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      className="relative overflow-hidden border border-vscode-editorGroup-border rounded-md"
+      className="group relative overflow-hidden border border-vscode-editorGroup-border rounded-md"
       style={{ backgroundColor: CODE_BLOCK_BG_COLOR }}
     >
       <div
@@ -109,11 +106,9 @@ export const CodeBlock = memo(({ source, language }: CodeBlockProps) => {
         {highlightedCode ?? <PlainCode source={throttledSource} language={currentLanguage} />}
       </div>
 
-      {isHovered && (
-        <div className="absolute top-2 right-2 flex items-center bg-vscode-editor-background/85 backdrop-blur-sm border border-vscode-editorGroup-border rounded p-0.5 z-10 gap-0.5 select-none pointer-events-auto">
-          <CopyButton text={throttledSource} />
-        </div>
-      )}
+      <div className="hidden group-hover:flex absolute top-2 right-2 items-center bg-vscode-editor-background/85 backdrop-blur-sm border border-vscode-editorGroup-border rounded p-0.5 z-10 gap-0.5 select-none pointer-events-auto">
+        <CopyButton text={throttledSource} />
+      </div>
     </div>
   );
 });

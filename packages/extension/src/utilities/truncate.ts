@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { uuidv7 } from '@earendil-works/pi-ai';
-import { formatSize, generateDiffString, truncateHead, truncateTail } from '@earendil-works/pi-coding-agent';
+import { formatSize, generateDiffString, truncateHead } from '@earendil-works/pi-coding-agent';
 
 import { hasRanges, numberLines, streamLines } from '@pi-code/extension/utilities/fs';
 import { logger } from '@pi-code/shared/core/logger';
@@ -35,11 +35,6 @@ export interface OutputLimits {
 }
 
 type TruncateKeep = 'head' | 'tail';
-
-interface TruncateOutputOptions {
-  readonly limits: OutputLimits;
-  readonly keep?: TruncateKeep;
-}
 
 export function shareOutputLimits(limits: OutputLimits, count: number): OutputLimits {
   if (count <= 1) return limits;
@@ -82,13 +77,8 @@ export function renderTruncatedText(truncation: TruncationResult, keep: Truncate
   return truncation.content ? `${truncation.content}\n\n${notice}` : notice;
 }
 
-export function truncateOutput(content: string, options: TruncateOutputOptions): TruncationResult {
-  const keep = options.keep ?? 'head';
-  return keep === 'tail' ? truncateTail(content, options.limits) : truncateHead(content, options.limits);
-}
-
 export function truncateAndRender(content: string, limits: OutputLimits, hint?: string): string {
-  return renderTruncatedText(truncateOutput(content, { limits }), 'head', hint);
+  return renderTruncatedText(truncateHead(content, limits), 'head', hint);
 }
 
 interface ReadNumberedTextOptions {
@@ -107,7 +97,7 @@ export async function readNumberedText(filePath: string, limits: OutputLimits, o
     lines.push(line);
     if (lines.length >= maxLines) break;
   }
-  const truncation = truncateOutput(numberLines(lines, ranges), { limits });
+  const truncation = truncateHead(numberLines(lines, ranges), limits);
   return renderTruncatedText(truncation, 'head', options?.hint?.(truncation));
 }
 

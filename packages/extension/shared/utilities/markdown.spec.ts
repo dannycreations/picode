@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractCodeBlock, stripCodeBlock, wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
+import { extractCodeBlock, parseTextAttachment, stripCodeBlock, wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
 
 describe('stripCodeBlock', () => {
   it('returns unfenced content verbatim', () => {
@@ -54,6 +54,29 @@ describe('wrapCodeBlock', () => {
 
   it('upgrades to a four-backtick fence when the body itself contains ```', () => {
     expect(wrapCodeBlock('# Title\n\n```ts\nconst a = 1;\n```', 'markdown')).toBe('````markdown\n# Title\n\n```ts\nconst a = 1;\n```\n````');
+  });
+});
+
+describe('parseTextAttachment', () => {
+  // The writer and the reader must agree on the fence grammar, otherwise a
+  // reloaded session silently loses the attachment it stored.
+  it.each([
+    ['plain body', 'ts'],
+    ['multi\nline\nbody', 'markdown'],
+    ['```js\nconst a = 1;\n```', 'ts'],
+    ['trailing fence\n```', 'ts'],
+  ])('round-trips a body written by wrapCodeBlock', (body, language) => {
+    expect(parseTextAttachment(wrapCodeBlock(body, language))).toEqual({ kind: 'text', content: body, language });
+  });
+
+  it('omits the language when the writer was given none', () => {
+    expect(parseTextAttachment(wrapCodeBlock('plain body'))).toEqual({ kind: 'text', content: 'plain body' });
+  });
+
+  it('returns null for content that is not a fenced block', () => {
+    expect(parseTextAttachment('just text')).toBeNull();
+    expect(parseTextAttachment('```ts\nunterminated')).toBeNull();
+    expect(parseTextAttachment(undefined)).toBeNull();
   });
 });
 

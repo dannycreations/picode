@@ -1,6 +1,6 @@
 import { uuidv7 } from '@earendil-works/pi-ai';
 
-import { isSubagentSession, SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { liveSubagentForSession, SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { logger } from '@pi-code/shared/core/logger';
 import { isSubagentEvent } from '@pi-code/shared/core/protocol';
 import { resolveContextLimit } from '@pi-code/shared/utilities/common';
@@ -36,7 +36,7 @@ export function toolResultText(result: unknown): string {
 }
 
 function subagentMarker(session: AgentSession): true | undefined {
-  return isSubagentSession(session.sessionId) ? true : undefined;
+  return liveSubagentForSession(session.sessionId) !== undefined ? true : undefined;
 }
 
 interface MappedEvent {
@@ -45,30 +45,29 @@ interface MappedEvent {
 }
 
 export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiRequestId: string | null): MappedEvent {
+  const done = (message: ExtensionToWebviewMessage | null, nextId: string | null = apiRequestId): MappedEvent => ({ message, apiRequestId: nextId });
+
   switch (event.type) {
     case 'agent_start':
-      return {
-        message: { type: 'agent_start', payload: { path: session.sessionFile, stats: createStats(session) } },
-        apiRequestId,
-      };
+      return done({ type: 'agent_start', payload: { path: session.sessionFile, stats: createStats(session) } });
 
     case 'turn_start': {
       const nextId = `api-req-${uuidv7()}`;
-      return {
-        message: {
+      return done(
+        {
           type: 'api_request_start',
           payload: { id: nextId, timestamp: Date.now() },
         },
-        apiRequestId: nextId,
-      };
+        nextId,
+      );
     }
 
     case 'turn_end': {
       const id = apiRequestId || `api-req-${uuidv7()}`;
       const msg = event.message?.role === 'assistant' ? event.message : undefined;
       const isError = msg?.stopReason === 'error';
-      return {
-        message: {
+      return done(
+        {
           type: 'api_request_end',
           payload: {
             id,
@@ -77,70 +76,61 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
             stats: createStats(session),
           },
         },
-        apiRequestId: null,
-      };
+        null,
+      );
     }
 
     case 'auto_retry_start':
-      return { message: { type: 'api_retry_start', payload: { delayMs: event.delayMs } }, apiRequestId };
+      return done({ type: 'api_retry_start', payload: { delayMs: event.delayMs } });
 
     case 'auto_retry_end':
-      return { message: { type: 'api_retry_end' }, apiRequestId };
+      return done({ type: 'api_retry_end' });
 
     case 'message_start':
       if (event.message.role !== 'assistant') {
-        return { message: null, apiRequestId };
+        return done(null);
       }
-      return {
-        message: {
-          type: 'message_start',
-          payload: { timestamp: event.message.timestamp },
-        },
-        apiRequestId,
-      };
+      return done({
+        type: 'message_start',
+        payload: { timestamp: event.message.timestamp },
+      });
 
     case 'message_update': {
       const delta = event.assistantMessageEvent;
       if (delta.type === 'text_delta') {
-        return { message: { type: 'stream_delta', payload: { text: delta.delta } }, apiRequestId };
+        return done({ type: 'stream_delta', payload: { text: delta.delta } });
       }
       if (delta.type === 'thinking_delta') {
-        return { message: { type: 'stream_delta', payload: { thinking: delta.delta } }, apiRequestId };
+        return done({ type: 'stream_delta', payload: { thinking: delta.delta } });
       }
-      return { message: null, apiRequestId };
+      return done(null);
     }
 
     case 'message_end':
       if (event.message.role !== 'assistant') {
-        return { message: null, apiRequestId };
+        return done(null);
       }
-      return {
-        message: {
-          type: 'message_end',
-          payload: {
-            cost: event.message.usage?.cost?.total,
-            stats: createStats(session),
-          },
+      return done({
+        type: 'message_end',
+        payload: {
+          cost: event.message.usage?.cost?.total,
+          stats: createStats(session),
         },
-        apiRequestId,
-      };
+      });
 
     // Only the tool cases need the owning sub-agent, and a session can emit
     // thousands of streaming deltas per turn, so the lookup stays inside them.
     case 'tool_execution_start': {
       const subagent = subagentMarker(session);
-      return {
-        message: {
-          type: 'tool_execution_start',
-          payload: {
-            id: event.toolCallId,
-            tool_name: event.toolName as ToolName,
-            arguments: event.args,
-            subagent,
-          },
+      return done({
+        type: 'tool_execution_start',
+        payload: {
+          id: event.toolCallId,
+          tool_name: event.toolName as ToolName,
+          arguments: event.args,
+          subagent,
         },
-        apiRequestId,
-      };
+      });
     }
 
     case 'tool_execution_update': {
@@ -155,38 +145,32 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
               .filter(Boolean)
               .pop()
           : undefined;
-      return {
-        message: {
-          type: 'tool_execution_update',
-          payload: { id: event.toolCallId, result, subagent, subtitle },
-        },
-        apiRequestId,
-      };
+      return done({
+        type: 'tool_execution_update',
+        payload: { id: event.toolCallId, result, subagent, subtitle },
+      });
     }
 
     case 'tool_execution_end': {
       const subagent = subagentMarker(session);
       const toolResult = event.result as { details?: ToolResultDetails } | undefined;
       const details = toolResult?.details;
-      return {
-        message: {
-          type: 'tool_execution_end',
-          payload: {
-            id: event.toolCallId,
-            result: toolResultText(event.result),
-            diff: details?.diff,
-            duration: details?.duration,
-            todos: details?.todos,
-            files: details?.files,
-            subtitle: details?.subtitle,
-            exit_code: details?.exitCode,
-            cancelled: details?.cancelled,
-            is_error: event.isError,
-            subagent,
-          },
+      return done({
+        type: 'tool_execution_end',
+        payload: {
+          id: event.toolCallId,
+          result: toolResultText(event.result),
+          diff: details?.diff,
+          duration: details?.duration,
+          todos: details?.todos,
+          files: details?.files,
+          subtitle: details?.subtitle,
+          exit_code: details?.exitCode,
+          cancelled: details?.cancelled,
+          is_error: event.isError,
+          subagent,
         },
-        apiRequestId,
-      };
+      });
     }
 
     case 'agent_settled': {
@@ -195,33 +179,30 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
       // this settle cannot strand it for the next turn.
       const child = takeSubagentUsage(session.sessionId);
       const stats = createStats(session);
-      if (!stats) return { message: { type: 'agent_settled' }, apiRequestId };
+      if (!stats) return done({ type: 'agent_settled' });
 
-      return {
-        message: {
-          type: 'agent_settled',
-          payload: {
-            ...stats,
-            tokensIn: stats.tokensIn + child.tokensIn,
-            tokensOut: stats.tokensOut + child.tokensOut,
-            totalCost: stats.totalCost + child.cost,
-          },
+      return done({
+        type: 'agent_settled',
+        payload: {
+          ...stats,
+          tokensIn: stats.tokensIn + child.tokensIn,
+          tokensOut: stats.tokensOut + child.tokensOut,
+          totalCost: stats.totalCost + child.cost,
         },
-        apiRequestId,
-      };
+      });
     }
 
     case 'compaction_start':
-      return { message: { type: 'compaction_start' }, apiRequestId };
+      return done({ type: 'compaction_start' });
 
     case 'compaction_end': {
       const stats = createStats(session);
-      return stats ? { message: { type: 'compaction_end', payload: stats }, apiRequestId } : { message: null, apiRequestId };
+      return stats ? done({ type: 'compaction_end', payload: stats }) : done(null);
     }
 
     default:
       logger.debug(`Ignoring unmapped agent session event: ${event.type}`);
-      return { message: null, apiRequestId };
+      return done(null);
   }
 }
 

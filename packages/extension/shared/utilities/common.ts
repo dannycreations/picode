@@ -1,6 +1,4 @@
-import { findFencedBlock } from '@pi-code/shared/utilities/markdown';
-
-import type { AssistantChatMessage, ChatMessage, TextAttachment } from '@pi-code/shared/core/types';
+import type { AssistantChatMessage, ChatMessage } from '@pi-code/shared/core/types';
 
 export const BYTES_PER_KILOBYTE = 1024;
 export const DEFAULT_CONTEXT_LIMIT = 200_000;
@@ -24,25 +22,12 @@ export function escapeRegExp(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function parseTextAttachment(content: unknown): TextAttachment | null {
-  if (typeof content !== 'string') return null;
-
-  const block = findFencedBlock(content.trim(), true);
-  if (!block?.terminated) return null;
-
-  return block.language ? { kind: 'text', content: block.content, language: block.language } : { kind: 'text', content: block.content };
-}
-
 export function hasVisibleText(text: string | undefined): boolean {
   return !!text && /\S/.test(text);
 }
 
 export function hasVisibleOutput(message: AssistantChatMessage): boolean {
   return hasVisibleText(message.text) || hasVisibleText(message.reasoning);
-}
-
-export function startsWithIgnoringLeadingWhitespace(text: string, prefix: string): boolean {
-  return text.trimStart().startsWith(prefix);
 }
 
 export function findReplaceableFailedRequest(messages: readonly ChatMessage[]): number | undefined {
@@ -85,12 +70,6 @@ function scanOccurrences(haystack: string, needle: string, caseSensitive: boolea
   }
 }
 
-export function findOccurrences(haystack: string, needle: string, caseSensitive = false): number[] {
-  const positions: number[] = [];
-  scanOccurrences(haystack, needle, caseSensitive, (index) => positions.push(index));
-  return positions;
-}
-
 export function countOccurrences(haystack: string, needle: string, caseSensitive = false): number {
   let count = 0;
   scanOccurrences(haystack, needle, caseSensitive, () => {
@@ -111,7 +90,8 @@ export interface OccurrenceSegment {
 }
 
 export function splitOnOccurrences(text: string, needle: string, caseSensitive = false): OccurrenceSegment[] {
-  const positions = findOccurrences(text, needle, caseSensitive);
+  const positions: number[] = [];
+  scanOccurrences(text, needle, caseSensitive, (index) => positions.push(index));
   if (positions.length === 0) return [{ text, matchIndex: null }];
 
   const segments: OccurrenceSegment[] = [];

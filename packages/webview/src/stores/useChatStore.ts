@@ -10,7 +10,6 @@ import {
   appendNotice,
   deliverQueuedReplies,
   ignoreUnknownSubagent,
-  insertIndexAboveQueue,
   insertRow,
   patchLastAssistant,
   patchReplyQueue,
@@ -361,17 +360,13 @@ export const useChatStore = create<ChatState>((set, get) => {
               ...task,
               // The notice belongs to the turn that failed, so it lands ahead of
               // the replies that are still queued.
-              messages: appendNotice(
-                settled,
-                {
-                  id: crypto.randomUUID(),
-                  sender: 'error',
-                  text: message,
-                  errorMessage: message,
-                  timestamp: Date.now(),
-                },
-                insertIndexAboveQueue(settled),
-              ),
+              messages: appendNotice(settled, {
+                id: crypto.randomUUID(),
+                sender: 'error',
+                text: message,
+                errorMessage: message,
+                timestamp: Date.now(),
+              }),
             };
           },
         }),

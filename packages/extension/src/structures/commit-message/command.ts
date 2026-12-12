@@ -22,8 +22,7 @@ interface ScmRequest {
 
 const REGENERATION_MEMORY_LIMIT = 8;
 const activeGenerations = new Map<string, AbortController>();
-const lastUserMessages = new Map<string, string>();
-const lastGeneratedMessages = new Map<string, string>();
+const regenerationMemory = new Map<string, { userContext: string; lastGenerated: string | undefined }>();
 
 function setGeneratingContext(generating: boolean): void {
   void Promise.resolve(commands.executeCommand('setContext', COMMAND_IDS.commitMessageGenerating, generating)).catch((err) =>
@@ -66,12 +65,12 @@ function buildPrompt(gitContext: string, userContext: string, rejectedMessage: s
 }
 
 function resolveRegeneration(cwd: string, userMessage: string): { userContext: string; rejectedMessage: string } {
-  const previousGenerated = lastGeneratedMessages.get(cwd);
+  const record = regenerationMemory.get(cwd);
+  const previousGenerated = record?.lastGenerated;
   const isRegeneration = Boolean(previousGenerated && userMessage.trim() === previousGenerated.trim());
 
   if (!isRegeneration) {
-    setBounded(lastUserMessages, cwd, userMessage, REGENERATION_MEMORY_LIMIT);
-    lastGeneratedMessages.delete(cwd);
+    setBounded(regenerationMemory, cwd, { userContext: userMessage, lastGenerated: undefined }, REGENERATION_MEMORY_LIMIT);
     return { userContext: userMessage, rejectedMessage: '' };
   }
 
@@ -79,7 +78,7 @@ function resolveRegeneration(cwd: string, userMessage: string): { userContext: s
   // user rejected it, so feed it back as a negative example with the instruction.
   logger.debug('Input box value matches previously generated message. Treating as a re-generation.');
   return {
-    userContext: lastUserMessages.get(cwd) ?? '',
+    userContext: record?.userContext ?? '',
     rejectedMessage: previousGenerated ?? '',
   };
 }
@@ -119,7 +118,7 @@ async function generateAndApply(
   }
 
   repo.inputBox.value = cleanMessage;
-  setBounded(lastGeneratedMessages, cwd, cleanMessage, REGENERATION_MEMORY_LIMIT);
+  setBounded(regenerationMemory, cwd, { userContext, lastGenerated: cleanMessage }, REGENERATION_MEMORY_LIMIT);
   logger.info('Updated inputBox value successfully.');
 }
 

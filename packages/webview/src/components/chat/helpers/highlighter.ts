@@ -33,7 +33,7 @@ export function normalizeLanguage(language: string | undefined): ExtendedLanguag
 const INITIAL_LANGUAGES: BundledLanguage[] = ['shell'];
 
 let instance: Highlighter | null = null;
-let initPromise: Promise<Highlighter> | null = null;
+let initPromise: Promise<Highlighter> | undefined = undefined;
 const loadedLanguages = new Set<ExtendedLanguage>(['txt']);
 const pendingLanguageLoads = new Map<ExtendedLanguage, Promise<void>>();
 
@@ -41,7 +41,7 @@ async function initialize(): Promise<Highlighter> {
   if (instance) return instance;
 
   if (!initPromise) {
-    initPromise = createHighlighter({
+    const promise = createHighlighter({
       themes: ['github-light', 'github-dark'],
       langs: INITIAL_LANGUAGES,
     }).then((created) => {
@@ -49,41 +49,40 @@ async function initialize(): Promise<Highlighter> {
       INITIAL_LANGUAGES.forEach((lang) => loadedLanguages.add(lang));
       return created;
     });
+    initPromise = promise;
+    void promise.catch(() => {
+      if (initPromise === promise) initPromise = undefined;
+    });
   }
 
   return initPromise;
 }
 
 export async function getHighlighter(language: ExtendedLanguage): Promise<Highlighter> {
-  try {
-    const highlighter = await initialize();
+  const highlighter = await initialize();
 
-    if (loadedLanguages.has(language)) {
-      return highlighter;
-    }
-
-    let loadPromise = pendingLanguageLoads.get(language);
-
-    if (!loadPromise) {
-      loadPromise = (async () => {
-        try {
-          await highlighter.loadLanguage(language as BundledLanguage);
-          loadedLanguages.add(language);
-        } catch (error) {
-          logger.error(`Failed to load language '${language}':`, error);
-          throw error;
-        } finally {
-          pendingLanguageLoads.delete(language);
-        }
-      })();
-
-      pendingLanguageLoads.set(language, loadPromise);
-    }
-
-    await loadPromise;
+  if (loadedLanguages.has(language)) {
     return highlighter;
-  } catch (error) {
-    logger.error('Error in getHighlighter:', error);
-    throw error;
   }
+
+  let loadPromise = pendingLanguageLoads.get(language);
+
+  if (!loadPromise) {
+    loadPromise = (async () => {
+      try {
+        await highlighter.loadLanguage(language as BundledLanguage);
+        loadedLanguages.add(language);
+      } catch (error) {
+        logger.error(`Failed to load language '${language}':`, error);
+        throw error;
+      } finally {
+        pendingLanguageLoads.delete(language);
+      }
+    })();
+
+    pendingLanguageLoads.set(language, loadPromise);
+  }
+
+  await loadPromise;
+  return highlighter;
 }

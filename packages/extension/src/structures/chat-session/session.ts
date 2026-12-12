@@ -3,7 +3,8 @@ import { calculateContextTokens, getLastAssistantUsage, getLatestCompactionEntry
 
 import { toBase64DataUrl } from '@pi-code/extension/utilities/codec';
 import { logger } from '@pi-code/shared/core/logger';
-import { elapsedSeconds, findReplaceableFailedRequest, parseTextAttachment, resolveContextLimit } from '@pi-code/shared/utilities/common';
+import { elapsedSeconds, findReplaceableFailedRequest, resolveContextLimit } from '@pi-code/shared/utilities/common';
+import { parseTextAttachment } from '@pi-code/shared/utilities/markdown';
 
 import type { ImageContent, TextContent, ThinkingContent, ToolCall, Usage } from '@earendil-works/pi-ai';
 import type { AgentSession, SessionEntry, SessionEntryBase, SessionMessageEntry } from '@earendil-works/pi-coding-agent';

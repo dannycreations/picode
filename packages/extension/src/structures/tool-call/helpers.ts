@@ -43,22 +43,10 @@ export async function runFileMutation(
   onUpdate: AgentToolUpdateCallback | undefined,
   mutate: (resolvedPath: string) => Promise<AgentToolResult>,
 ): Promise<AgentToolResult> {
-  let result: AgentToolResult;
-  try {
+  return runTool(onUpdate, action, async (): Promise<AgentToolResult> => {
     const resolvedPath = resolvePath(rawPath, cwd);
-    result = await withFileMutationQueue(resolvedPath, async () => {
-      if (signal?.aborted) {
-        return toolError(`Action cancelled before it started: ${action}.`);
-      }
-      try {
-        return await mutate(resolvedPath);
-      } catch (err) {
-        return toolErrorFrom(err, action);
-      }
-    });
-  } catch (err) {
-    result = toolErrorFrom(err, action);
-  }
-  onUpdate?.(result);
-  return result;
+    return withFileMutationQueue(resolvedPath, async () =>
+      signal?.aborted ? toolError(`Action cancelled before it started: ${action}.`) : mutate(resolvedPath),
+    );
+  });
 }

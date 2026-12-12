@@ -322,32 +322,21 @@ export function appendAssistantDelta(messages: ChatMessage[], text: string | und
 
 export function upsertToolRow(messages: ChatMessage[], id: string, patch: Partial<ToolChatMessage>): ChatMessage[] {
   const existingIndex = messages.findIndex((message) => message.id === id);
-  // A new tool row lands ahead of the queued replies, so the reply the user
-  // typed while the tool ran still shows below it.
-  const queueIndex = insertIndexAboveQueue(messages);
 
-  const createRow = (): ChatMessage => {
-    const row: ToolChatMessage = { id, sender: 'tool', text: '', timestamp: Date.now(), ...patch };
-    return { ...row, toolSections: buildToolSections(row) };
-  };
-
-  const next = messages.slice();
-  const inserted = existingIndex === -1;
-  if (inserted) {
-    next.splice(queueIndex, 0, createRow());
-  }
-
-  // The inserted row pushed the rows from its place onwards one place along.
-  const shifted = inserted && queueIndex < messages.length;
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index];
-
+  const next = messages.map((message, index) => {
     let updated = completeRunningTurn(message);
     if (index === existingIndex) {
       const patched = { ...updated, ...patch } as ToolChatMessage;
       updated = { ...patched, toolSections: buildToolSections(patched) };
     }
-    next[shifted && index >= queueIndex ? index + 1 : index] = updated;
+    return updated;
+  });
+
+  if (existingIndex === -1) {
+    // A new tool row lands ahead of the queued replies, so the reply the user
+    // typed while the tool ran still shows below it.
+    const row: ToolChatMessage = { id, sender: 'tool', text: '', timestamp: Date.now(), ...patch };
+    next.splice(insertIndexAboveQueue(messages), 0, { ...row, toolSections: buildToolSections(row) });
   }
 
   return next;
@@ -428,7 +417,8 @@ function noticeKey(message: ChatMessage): string {
 
 // The id is minted fresh per notice, so identity dedupe can never hit; the
 // only real guard is collapsing consecutive identical notices into the first.
-export function appendNotice(messages: ChatMessage[], message: ChatMessage, index: number): ChatMessage[] {
+export function appendNotice(messages: ChatMessage[], message: ChatMessage): ChatMessage[] {
+  const index = insertIndexAboveQueue(messages);
   const previous = messages[index - 1];
   if (previous?.sender === message.sender && noticeKey(previous) === noticeKey(message)) {
     return messages;

@@ -23,7 +23,6 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
   const [showModal, setShowModal] = useState(false);
   const [modalViewMode, setModalViewMode] = useState<ViewMode>('diagram');
   const [isErrorExpanded, setIsErrorExpanded] = useState(false);
-  const [isHovering, setIsHovering] = useState(false);
 
   const { ref: rootRef, hasBeenVisible } = useInViewport<HTMLDivElement>();
   const { svgContent, isLoading, error } = useMermaidRender(code, hasBeenVisible);
@@ -85,11 +84,7 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
           </Accordion>
         </div>
       ) : (
-        <div
-          className="relative w-full border border-vscode-editorGroup-border/40 rounded bg-vscode-editor-background overflow-hidden"
-          onMouseEnter={() => setIsHovering(true)}
-          onMouseLeave={() => setIsHovering(false)}
-        >
+        <div className="group relative w-full border border-vscode-editorGroup-border/40 rounded bg-vscode-editor-background overflow-hidden">
           <div
             className={cn(
               'min-h-[20px] transition-opacity duration-200 cursor-pointer flex justify-center max-h-[300px] p-4 w-full',
@@ -99,8 +94,8 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
             dangerouslySetInnerHTML={{ __html: svgContent }}
           />
 
-          {!isLoading && isHovering && (
-            <div className="absolute bottom-2 right-2 flex gap-1 bg-vscode-editor-background/90 border border-vscode-editorGroup-border rounded p-0.5 z-10">
+          {!isLoading && (
+            <div className="hidden group-hover:flex absolute bottom-2 right-2 gap-1 bg-vscode-editor-background/90 border border-vscode-editorGroup-border rounded p-0.5 z-10">
               <IconButton icon="zoom-in" tooltip="Zoom diagram" onClick={() => setShowModal(true)} />
               <IconButton
                 icon="code"

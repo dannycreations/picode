@@ -113,6 +113,9 @@ export const ChatView: FC = () => {
     return () => clearTimeout(timer);
   }, [pendingQuestionId, textareaRef]);
 
+  const { scrollRef, contentRef, scrollTarget, handleScroll, scrollTo, scrollToBottom, onWheel, onPointerDown, onPointerUp, onKeyDown } =
+    useAutoScroll(displayedTask?.id);
+
   const {
     handleSendPrompt,
     handleSendSubagentPrompt,
@@ -121,10 +124,7 @@ export const ChatView: FC = () => {
     handleCloseTask,
     handleCancelTask,
     handleDeleteActiveTask,
-  } = useChatActions(pendingQuestionId);
-
-  const { scrollRef, contentRef, scrollTarget, handleScroll, scrollTo, scrollToBottom, onWheel, onPointerDown, onPointerUp, onKeyDown } =
-    useAutoScroll(displayedTask?.id);
+  } = useChatActions(pendingQuestionId, scrollToBottom);
 
   // Closing a task opened from the history list must return to that list (with
   // its scope and cached data intact), not the recent tasks screen.
@@ -287,24 +287,6 @@ export const ChatView: FC = () => {
       if (innerRaf) cancelAnimationFrame(innerRaf);
     };
   }, [activeMatchRow, virtualizer]);
-
-  // Acting on a row means the user is engaged with the newest output, so
-  // re-engage bottom-follow before the response to that action arrives.
-  const handleRespondToTool = useCallback(
-    (msgId: string, approved: boolean) => {
-      scrollToBottom();
-      handleToolResponse(msgId, approved);
-    },
-    [scrollToBottom, handleToolResponse],
-  );
-
-  const handleAnswer = useCallback(
-    (questionId: string, text: string, attachments?: Attachment[]) => {
-      scrollToBottom();
-      handleAnswerQuestion(questionId, text, attachments);
-    },
-    [scrollToBottom, handleAnswerQuestion],
-  );
 
   const loadSession = useCallback(
     (item: HistoryItem) => {
@@ -504,8 +486,8 @@ export const ChatView: FC = () => {
                     message={message}
                     oldTodos={oldTodosById.get(message.id)}
                     search={searchContexts[item.index]}
-                    onRespondTool={handleRespondToTool}
-                    onAnswerQuestion={handleAnswer}
+                    onRespondTool={handleToolResponse}
+                    onAnswerQuestion={handleAnswerQuestion}
                   />
                 </div>
               );

@@ -84,46 +84,35 @@ function normalizePatternForPathMatch(pattern: string): NormalizedPattern {
   return { comparable: comparableForm(expanded), isAbsolute: looksAbsolute(expanded) };
 }
 
-interface PathForms {
+interface FileLocation {
   readonly filePath: string;
-  readonly normalizedFilePath: string;
   readonly absoluteFile: string | undefined;
+  readonly insideRelative: string | undefined;
   readonly comparableAbsolute: string | undefined;
+  readonly normalizedFilePath: string;
   readonly normalizedRelative: string | undefined;
   readonly segments: readonly string[] | undefined;
 }
 
-function pathForms(filePath: string, absoluteFile: string | undefined, insideRelative: string | undefined): PathForms {
-  const comparableAbsolute = absoluteFile !== undefined ? comparableForm(absoluteFile) : undefined;
-  return {
-    filePath,
-    normalizedFilePath: normalizeSeparators(filePath),
-    absoluteFile,
-    comparableAbsolute,
-    normalizedRelative: insideRelative !== undefined ? normalizeSeparators(insideRelative) : undefined,
-    segments: comparableAbsolute !== undefined ? comparableAbsolute.split('/').filter(Boolean) : undefined,
-  };
-}
-
-function matchesPathForms(pattern: string, forms: PathForms, normalized?: NormalizedPattern): boolean {
+function matchesFileLocation(pattern: string, location: FileLocation, normalized?: NormalizedPattern): boolean {
   if (!pattern) return false;
   if (pattern === '*') return true;
 
   const { comparable, isAbsolute } = normalized ?? normalizePatternForPathMatch(pattern);
   if (isAbsolute) {
-    return forms.comparableAbsolute !== undefined && matchesGlob(comparable, forms.comparableAbsolute);
+    return location.comparableAbsolute !== undefined && matchesGlob(comparable, location.comparableAbsolute);
   }
-  if (!looksAbsolute(forms.filePath) && matchesGlob(comparable, forms.normalizedFilePath)) {
+  if (!looksAbsolute(location.filePath) && matchesGlob(comparable, location.normalizedFilePath)) {
     return true;
   }
-  return forms.normalizedRelative !== undefined && matchesGlob(comparable, forms.normalizedRelative);
+  return location.normalizedRelative !== undefined && matchesGlob(comparable, location.normalizedRelative);
 }
 
-function matchesResolvedSegments(normalized: NormalizedPattern, forms: PathForms): boolean {
+function matchesResolvedSegments(normalized: NormalizedPattern, location: FileLocation): boolean {
   const { comparable, isAbsolute } = normalized;
   if (isAbsolute) return false;
 
-  const segments = forms.segments;
+  const segments = location.segments;
   if (!segments) return false;
 
   let suffix = '';
@@ -134,31 +123,32 @@ function matchesResolvedSegments(normalized: NormalizedPattern, forms: PathForms
   return false;
 }
 
-interface FileLocation {
-  readonly filePath: string;
-  readonly absoluteFile: string | undefined;
-  readonly insideRelative: string | undefined;
-}
-
 export function resolveFileLocation(cwd: string | undefined, filePath: string): FileLocation {
   const absoluteFile = cwd ? resolvePath(filePath, cwd) : undefined;
   const insideRelative = cwd && absoluteFile ? getCwdRelativePath(absoluteFile, resolve(cwd)) : undefined;
-  return { filePath, absoluteFile, insideRelative };
+  const comparableAbsolute = absoluteFile !== undefined ? comparableForm(absoluteFile) : undefined;
+  return {
+    filePath,
+    absoluteFile,
+    insideRelative,
+    comparableAbsolute,
+    normalizedFilePath: normalizeSeparators(filePath),
+    normalizedRelative: insideRelative !== undefined ? normalizeSeparators(insideRelative) : undefined,
+    segments: comparableAbsolute !== undefined ? comparableAbsolute.split('/').filter(Boolean) : undefined,
+  };
 }
 
-function isPathDenied(pattern: string, forms: PathForms): boolean {
+function isPathDenied(pattern: string, location: FileLocation): boolean {
   const normalized = normalizePatternForPathMatch(pattern);
-  if (matchesPathForms(pattern, forms, normalized)) return true;
-  return forms.absoluteFile !== undefined && matchesResolvedSegments(normalized, forms);
+  if (matchesFileLocation(pattern, location, normalized)) return true;
+  return location.absoluteFile !== undefined && matchesResolvedSegments(normalized, location);
 }
 
 function decidePathAction(location: FileLocation, allowedPatterns: readonly string[], deniedPatterns: readonly string[]): ApprovalDecision['action'] {
-  const forms = pathForms(location.filePath, location.absoluteFile, location.insideRelative);
-
-  if (deniedPatterns.some((pattern) => isPathDenied(pattern, forms))) {
+  if (deniedPatterns.some((pattern) => isPathDenied(pattern, location))) {
     return 'deny';
   }
-  if (allowedPatterns.some((pattern) => matchesPathForms(pattern, forms))) {
+  if (allowedPatterns.some((pattern) => matchesFileLocation(pattern, location))) {
     return 'approve';
   }
   return location.insideRelative !== undefined ? 'approve' : 'confirm';

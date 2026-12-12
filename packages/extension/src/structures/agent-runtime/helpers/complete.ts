@@ -57,14 +57,3 @@ export async function completeWithModel(
 
   return extractCodeBlock(text);
 }
-
-export async function completeAndExtract(
-  cwd: string,
-  prompt: string,
-  signal?: AbortSignal,
-  preferredModel?: ModelSelection,
-  preferredThinkingLevel?: ModelThinkingLevel,
-): Promise<string> {
-  const { runtime, model } = await resolveCompletionTarget(cwd, preferredModel);
-  return completeWithModel(runtime, model, prompt, signal, preferredThinkingLevel);
-}

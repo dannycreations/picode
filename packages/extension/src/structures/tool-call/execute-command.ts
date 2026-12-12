@@ -10,13 +10,14 @@ import {
   resolvePath,
   stripAnsi,
   trackDetachedChildPid,
+  truncateTail,
   untrackDetachedChildPid,
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { readAppSettings, readOutputLimits } from '@pi-code/extension/core/settings';
 import { createToolAbort } from '@pi-code/extension/structures/agent-runtime/brokers/tool-call';
-import { renderTruncatedText, spillToTempLog, tempLogPath, truncateOutput } from '@pi-code/extension/utilities/truncate';
+import { renderTruncatedText, spillToTempLog, tempLogPath } from '@pi-code/extension/utilities/truncate';
 import { logger } from '@pi-code/shared/core/logger';
 import { standardizePath } from '@pi-code/shared/utilities/common';
 
@@ -349,7 +350,7 @@ export const executeCommandTool = defineTool({
         // Truncate once. Whether the tail is truncated decides if the raw output
         // is worth dumping, and that decision decides the hint wording, so the
         // text is rendered from this result rather than truncating again.
-        const truncation = truncateOutput(cleanOutput, { limits, keep: 'tail' });
+        const truncation = truncateTail(cleanOutput, limits);
 
         // If not already dumped to a file via streaming, dump the full raw output
         // to a temp file now whenever the model only sees part of it. No spill

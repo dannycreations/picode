@@ -10,7 +10,7 @@ import { toRelativePath, toWorkspaceRelativePath } from '@pi-code/extension/util
 import { logger } from '@pi-code/shared/core/logger';
 import { pathCollator, standardizePath } from '@pi-code/shared/utilities/common';
 import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
-import { buildFileTree, renderFileTree } from '@pi-code/shared/utilities/tree';
+import { formatFileTree } from '@pi-code/shared/utilities/tree';
 
 import type { Change, Repository } from '@pi-code/extension/types/git';
 import type { FileChild } from '@pi-code/extension/utilities/fs';
@@ -148,7 +148,7 @@ export async function walkWorkspace(
   // held in memory and each level is read with a bounded number of workers.
   let level: UriNode[] = [{ uri: rootUri, relative: '', depth: 0, ignores: [] }];
   while (level.length > 0 && fileResults.length <= limit) {
-    level = (await mapConcurrent(level, WALK_CONCURRENCY, undefined, processNode)).flat();
+    level = (await mapConcurrent(level, WALK_CONCURRENCY, undefined, processNode)).flat().filter((node): node is UriNode => node !== undefined);
   }
 
   fileResults.sort((a, b) => pathCollator.compare(a, b));
@@ -247,7 +247,7 @@ export async function getEnvironmentDetails(cwd: string, includeFileDetails = fa
 
   if (workspaceFilesEnabled) {
     details += `\n\n### Workspace Files (${standardizePath(cwd)})\n\n`;
-    details += renderFileTree(buildFileTree(listing.paths), basename(cwd));
+    details += formatFileTree(listing.paths, basename(cwd));
     if (listing.hitLimit) {
       details += '\n\n*(File list truncated. Use `execute_command` to list files in specific subdirectories if you need to explore further.)*';
     }

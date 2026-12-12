@@ -5,42 +5,15 @@ import {
   countOccurrences,
   DEFAULT_CONTEXT_LIMIT,
   elapsedSeconds,
-  findOccurrences,
   findReplaceableFailedRequest,
   hasVisibleOutput,
-  parseTextAttachment,
   remainingSeconds,
   resolveContextLimit,
   splitOnOccurrences,
   standardizePath,
-  startsWithIgnoringLeadingWhitespace,
 } from '@pi-code/shared/utilities/common';
-import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
 
 import type { ChatMessage } from '@pi-code/shared/core/types';
-
-describe('parseTextAttachment', () => {
-  // The writer and the reader must agree on the fence grammar, otherwise a
-  // reloaded session silently loses the attachment it stored.
-  it.each([
-    ['plain body', 'ts'],
-    ['multi\nline\nbody', 'markdown'],
-    ['```js\nconst a = 1;\n```', 'ts'],
-    ['trailing fence\n```', 'ts'],
-  ])('round-trips a body written by wrapCodeBlock', (body, language) => {
-    expect(parseTextAttachment(wrapCodeBlock(body, language))).toEqual({ kind: 'text', content: body, language });
-  });
-
-  it('omits the language when the writer was given none', () => {
-    expect(parseTextAttachment(wrapCodeBlock('plain body'))).toEqual({ kind: 'text', content: 'plain body' });
-  });
-
-  it('returns null for content that is not a fenced block', () => {
-    expect(parseTextAttachment('just text')).toBeNull();
-    expect(parseTextAttachment('```ts\nunterminated')).toBeNull();
-    expect(parseTextAttachment(undefined)).toBeNull();
-  });
-});
 
 describe('splitOnOccurrences', () => {
   it('returns one unmatched segment when nothing matches', () => {
@@ -66,6 +39,15 @@ describe('splitOnOccurrences', () => {
       { text: ' bar ', matchIndex: null },
       { text: 'FOO', matchIndex: 1 },
     ]);
+  });
+
+  it('matches case-sensitively when asked', () => {
+    expect(splitOnOccurrences('Foo foo FOO', 'foo', true)).toEqual([
+      { text: 'Foo ', matchIndex: null },
+      { text: 'foo', matchIndex: 0 },
+      { text: ' FOO', matchIndex: null },
+    ]);
+    expect(splitOnOccurrences('Foo bar FOO', 'foo', true)).toEqual([{ text: 'Foo bar FOO', matchIndex: null }]);
   });
 
   it('handles adjacent matches without empty gaps', () => {
@@ -181,26 +163,7 @@ describe('standardizePath', () => {
   });
 });
 
-describe('findOccurrences', () => {
-  it('finds every occurrence of a literal needle', () => {
-    expect(findOccurrences('a cat and a cat', 'cat')).toEqual([2, 12]);
-  });
-
-  it('treats the needle as a literal, not a pattern', () => {
-    expect(findOccurrences('a.b and axb', '.')).toEqual([1]);
-  });
-
-  it('ignores case unless the caller asks otherwise', () => {
-    expect(findOccurrences('Foo bar FOO', 'foo')).toEqual([0, 8]);
-    expect(findOccurrences('Foo bar FOO', 'foo', true)).toEqual([]);
-  });
-
-  it('returns the same positions on repeated calls', () => {
-    // A global regex reused across calls would resume at its previous lastIndex.
-    expect(findOccurrences('cat cat', 'cat')).toEqual([0, 4]);
-    expect(findOccurrences('cat cat', 'cat')).toEqual([0, 4]);
-  });
-
+describe('countOccurrences', () => {
   it('counts the occurrences without building the list', () => {
     expect(countOccurrences('a cat and a cat', 'cat')).toBe(2);
     expect(countOccurrences('a cat and a cat', 'dog')).toBe(0);
@@ -235,17 +198,5 @@ describe('hasVisibleOutput', () => {
 
   it('accepts reasoning on its own', () => {
     expect(hasVisibleOutput({ id: 'a', sender: 'assistant', text: '', timestamp: 1, reasoning: 'thinking' })).toBe(true);
-  });
-});
-
-describe('startsWithIgnoringLeadingWhitespace', () => {
-  it('skips the leading whitespace', () => {
-    expect(startsWithIgnoringLeadingWhitespace('  \n## Heading', '## Heading')).toBe(true);
-    expect(startsWithIgnoringLeadingWhitespace('## Heading', '## Heading')).toBe(true);
-  });
-
-  it('rejects a different prefix', () => {
-    expect(startsWithIgnoringLeadingWhitespace('  # Heading', '## Heading')).toBe(false);
-    expect(startsWithIgnoringLeadingWhitespace('', '## Heading')).toBe(false);
   });
 });

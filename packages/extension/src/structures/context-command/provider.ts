@@ -5,6 +5,16 @@ import { COMMAND_IDS } from '@pi-code/shared/core/constants';
 
 import type { CancellationToken, CodeActionContext, CodeActionProvider, CodeActionProviderMetadata, Range, TextDocument } from 'vscode';
 
+function createAddToContextAction(kind: CodeActionKind, commandId: string, args: readonly unknown[]): CodeAction {
+  const action = new CodeAction('Add to Pi Context', kind);
+  action.command = {
+    command: commandId,
+    title: 'Add to Pi Context',
+    arguments: [...args],
+  };
+  return action;
+}
+
 export class PiCodeActionProvider implements CodeActionProvider {
   public static readonly metadata: CodeActionProviderMetadata = {
     providedCodeActionKinds: [CodeActionKind.QuickFix, CodeActionKind.RefactorRewrite],
@@ -19,24 +29,13 @@ export class PiCodeActionProvider implements CodeActionProvider {
 
     const actions: CodeAction[] = [];
 
-    const addAction = new CodeAction('Add to Pi Context', CodeActionKind.RefactorRewrite);
-    addAction.command = {
-      command: COMMAND_IDS.addToContext,
-      title: 'Add to Pi Context',
-      arguments: [resolved],
-    };
-    actions.push(addAction);
+    actions.push(createAddToContextAction(CodeActionKind.RefactorRewrite, COMMAND_IDS.addToContext, [resolved]));
 
     const diagnostics = context.diagnostics;
     if (diagnostics.length > 0) {
-      const fixAction = new CodeAction('Add to Pi Context', CodeActionKind.QuickFix);
       // Map diagnostics to a clean JSON-serializable object format for the command
       const mappedDiagnostics = mapDiagnostics(diagnostics);
-      fixAction.command = {
-        command: COMMAND_IDS.addProblemToContext,
-        title: 'Add to Pi Context',
-        arguments: [resolved, mappedDiagnostics],
-      };
+      const fixAction = createAddToContextAction(CodeActionKind.QuickFix, COMMAND_IDS.addProblemToContext, [resolved, mappedDiagnostics]);
       fixAction.isPreferred = true;
       actions.push(fixAction);
     }

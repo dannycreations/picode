@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 import { commands, languages, ProgressLocation, Range, window } from 'vscode';
 
 import { FILL_CODE_PROMPT, FIX_CODE_PROMPT } from '@pi-code/extension/core/prompt';
-import { completeAndExtract } from '@pi-code/extension/structures/agent-runtime/helpers/complete';
+import { completeWithModel, resolveCompletionTarget } from '@pi-code/extension/structures/agent-runtime/helpers/complete';
 import { isResolvedSelection, isUri, mapDiagnostics, resolveSelectionFromDocument } from '@pi-code/extension/structures/context-command/helpers';
 import { getWorkspaceCwd, reportError, toRelativePath } from '@pi-code/extension/utilities/vscode';
 import { COMMAND_IDS } from '@pi-code/shared/core/constants';
@@ -10,7 +10,7 @@ import { logger } from '@pi-code/shared/core/logger';
 import { standardizePath } from '@pi-code/shared/utilities/common';
 import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
 
-import type { Diagnostic, Disposable, Uri } from 'vscode';
+import type { Disposable, Uri } from 'vscode';
 import type { ChatViewProvider } from '@pi-code/extension/structures/agent-webview/provider';
 import type { MappedDiagnostic, ResolvedSelection } from '@pi-code/extension/structures/context-command/helpers';
 
@@ -96,18 +96,6 @@ function formatDiagnosticBlock(diagnostics: readonly MappedDiagnostic[]): string
   return `Current problems:\n${lines}`;
 }
 
-function intersectsSelection(selectionRange: Range, diagnostic: Diagnostic): boolean {
-  const r1 = selectionRange;
-  const r2 = diagnostic.range;
-  if (r1.end.line < r2.start.line || (r1.end.line === r2.start.line && r1.end.character <= r2.start.character)) {
-    return false;
-  }
-  if (r2.end.line < r1.start.line || (r2.end.line === r1.start.line && r2.end.character <= r1.start.character)) {
-    return false;
-  }
-  return true;
-}
-
 function collectSelectionDiagnostics(selection: ResolvedSelection): string {
   const editor = window.activeTextEditor;
   if (!editor) return '';
@@ -119,7 +107,10 @@ function collectSelectionDiagnostics(selection: ResolvedSelection): string {
   const startIdx = Math.min(Math.max(selection.startLine - 1, 0), maxLine);
   const selectionRange = new Range(startIdx, 0, endIdx, doc.lineAt(endIdx).text.length);
 
-  const intersecting = languages.getDiagnostics(editor.document.uri).filter((d) => intersectsSelection(selectionRange, d));
+  const intersecting = languages.getDiagnostics(editor.document.uri).filter((d) => {
+    const intersection = selectionRange.intersection(d.range);
+    return intersection !== undefined && !intersection.isEmpty;
+  });
   const diagnostics = mapDiagnostics(intersecting);
   return diagnostics.length > 0 ? formatDiagnosticBlock(diagnostics) : '';
 }
@@ -139,9 +130,10 @@ async function runInlineCompletion(cwd: string, selection: ResolvedSelection, pr
         title: progressTitle,
         cancellable: true,
       },
-      (_progress, token) => {
+      async (_progress, token) => {
         token.onCancellationRequested(() => controller.abort());
-        return completeAndExtract(cwd, prompt, controller.signal);
+        const { runtime, model } = await resolveCompletionTarget(cwd);
+        return completeWithModel(runtime, model, prompt, controller.signal);
       },
     );
     if (controller.signal.aborted) {

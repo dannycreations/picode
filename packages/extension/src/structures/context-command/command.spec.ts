@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Range } from 'vscode';
 
 import { registerContextCommands } from '@pi-code/extension/structures/context-command/command';
 import { COMMAND_IDS } from '@pi-code/shared/core/constants';
@@ -16,7 +17,9 @@ const mocks = vi.hoisted(() => ({
   reportError: vi.fn(),
   toRelativePath: vi.fn(),
   statSync: vi.fn(),
-  completeAndExtract: vi.fn(),
+  completeWithModel: vi.fn(),
+  resolveCompletionTarget: vi.fn(),
+  getDiagnostics: vi.fn(),
   executeCommand: vi.fn(),
   postMessage: vi.fn(),
 }));
@@ -32,16 +35,38 @@ vi.mock('vscode', () => ({
     executeCommand: mocks.executeCommand,
   },
   languages: {
-    getDiagnostics: () => [],
+    getDiagnostics: mocks.getDiagnostics,
   },
   ProgressLocation: { Notification: 15 },
   Range: class {
     constructor(
-      public startLine: unknown,
-      public startCharacter: unknown,
-      public endLine: unknown,
-      public endCharacter: unknown,
+      public startLine: number,
+      public startCharacter: number,
+      public endLine: number,
+      public endCharacter: number,
     ) {}
+
+    public get isEmpty(): boolean {
+      return this.startLine === this.endLine && this.startCharacter === this.endCharacter;
+    }
+
+    public intersection(other: {
+      readonly startLine: number;
+      readonly startCharacter: number;
+      readonly endLine: number;
+      readonly endCharacter: number;
+    }): Range | undefined {
+      const startIsOther = other.startLine > this.startLine || (other.startLine === this.startLine && other.startCharacter > this.startCharacter);
+      const startLine = startIsOther ? other.startLine : this.startLine;
+      const startCharacter = startIsOther ? other.startCharacter : this.startCharacter;
+      const endIsOther = other.endLine < this.endLine || (other.endLine === this.endLine && other.endCharacter < this.endCharacter);
+      const endLine = endIsOther ? other.endLine : this.endLine;
+      const endCharacter = endIsOther ? other.endCharacter : this.endCharacter;
+      if (startLine < endLine || (startLine === endLine && startCharacter < endCharacter)) {
+        return new Range(startLine, startCharacter, endLine, endCharacter);
+      }
+      return undefined;
+    }
   },
   window: {
     get activeTextEditor() {
@@ -57,7 +82,8 @@ vi.mock('vscode', () => ({
 vi.mock('@pi-code/extension/core/prompt', () => ({ FILL_CODE_PROMPT: 'FILL_PROMPT', FIX_CODE_PROMPT: 'FIX_PROMPT' }));
 
 vi.mock('@pi-code/extension/structures/agent-runtime/helpers/complete', () => ({
-  completeAndExtract: mocks.completeAndExtract,
+  completeWithModel: mocks.completeWithModel,
+  resolveCompletionTarget: mocks.resolveCompletionTarget,
 }));
 
 vi.mock('@pi-code/extension/structures/context-command/helpers', async (importOriginal) => ({
@@ -117,6 +143,12 @@ type ProgressTask = (progress: unknown, token: ReturnType<typeof createToken>['t
 async function runFillCommand(): Promise<void> {
   const handler = mocks.handlers.get(COMMAND_IDS.fillCode);
   if (!handler) throw new Error(`${COMMAND_IDS.fillCode} is not registered`);
+  await handler([]);
+}
+
+async function runFixCommand(): Promise<void> {
+  const handler = mocks.handlers.get(COMMAND_IDS.fixCode);
+  if (!handler) throw new Error(`${COMMAND_IDS.fixCode} is not registered`);
   await handler([]);
 }
 
@@ -232,17 +264,20 @@ describe('runInlineCompletion cancellation', () => {
     mocks.editor.current = createEditor();
     mocks.getWorkspaceCwd.mockReturnValue('/ws');
     mocks.resolveSelectionFromDocument.mockReturnValue({ filePath: 'test.ts', selectedText: 'old code', startLine: 1, endLine: 2 });
+    mocks.resolveCompletionTarget.mockResolvedValue({ runtime: {}, model: { contextWindow: 200_000, maxTokens: 4096 } });
+    mocks.getDiagnostics.mockReturnValue([]);
     mocks.mapDiagnostics.mockImplementation((diagnostics: readonly unknown[]) => [...diagnostics]);
     mocks.withProgress.mockImplementation(async (_options: unknown, task: ProgressTask) => task({}, createToken().token));
     registerContextCommands({ postMessage: mocks.postMessage });
   });
 
   it('passes an abort signal and applies the generated replacement', async () => {
-    mocks.completeAndExtract.mockResolvedValue('generated code');
+    mocks.completeWithModel.mockResolvedValue('generated code');
 
     await runFillCommand();
 
-    expect(mocks.completeAndExtract).toHaveBeenCalledWith('/ws', expect.stringContaining('FILL_PROMPT'), expect.any(AbortSignal));
+    expect(mocks.resolveCompletionTarget).toHaveBeenCalledWith('/ws');
+    expect(mocks.completeWithModel).toHaveBeenCalledWith({}, expect.anything(), expect.stringContaining('FILL_PROMPT'), expect.any(AbortSignal));
     expect(mocks.editor.current.replacements).toEqual([{ range: expect.anything(), text: 'generated code' }]);
     expect(mocks.showInformationMessage).not.toHaveBeenCalled();
   });
@@ -255,7 +290,7 @@ describe('runInlineCompletion cancellation', () => {
       return running;
     });
     // The response lands even though the user cancelled; the guard must drop it.
-    mocks.completeAndExtract.mockResolvedValue('late code');
+    mocks.completeWithModel.mockResolvedValue('late code');
 
     await runFillCommand();
 
@@ -272,10 +307,10 @@ describe('runInlineCompletion cancellation', () => {
       handle.fireCancel();
       return running;
     });
-    mocks.completeAndExtract.mockImplementation(async (_cwd: string, _prompt: string, signal?: AbortSignal) => {
-      if (signal?.aborted) throw new Error('This operation was aborted');
-      return 'unreachable';
-    });
+    // Resolving the completion target awaits first, so the signal is already
+    // aborted when this mock runs. Returning a value exercises the same
+    // cancelled-after-response guard the previous single-call mock reached.
+    mocks.completeWithModel.mockImplementation(async () => 'unreachable');
 
     await runFillCommand();
 
@@ -283,5 +318,21 @@ describe('runInlineCompletion cancellation', () => {
     expect(mocks.showErrorMessage).not.toHaveBeenCalled();
     expect(mocks.showInformationMessage).toHaveBeenCalledWith('Code generation cancelled.');
     expect(mocks.editor.current.replacements).toHaveLength(0);
+  });
+
+  it('includes only diagnostics that overlap the selection, not one touching its endpoint', async () => {
+    mocks.completeWithModel.mockResolvedValue('fixed code');
+    // The mocked selection (lines 1-2) resolves to Range(0, 0)-(1, 4), since
+    // the mocked document lines are four characters long.
+    mocks.getDiagnostics.mockReturnValue([
+      { range: new Range(0, 2, 0, 3), message: 'overlapping diagnostic', source: 'test', code: 'OVERLAP' },
+      { range: new Range(1, 4, 1, 9), message: 'endpoint diagnostic', source: 'test', code: 'ENDPOINT' },
+    ]);
+
+    await runFixCommand();
+
+    const prompt = mocks.completeWithModel.mock.calls[0]?.[2] as string;
+    expect(prompt).toContain('overlapping diagnostic');
+    expect(prompt).not.toContain('endpoint diagnostic');
   });
 });

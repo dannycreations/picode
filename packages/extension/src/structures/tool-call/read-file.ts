@@ -12,12 +12,6 @@ import { standardizePath } from '@pi-code/shared/utilities/common';
 import type { OutputLimits } from '@pi-code/extension/utilities/truncate';
 import type { LineRange, ToolName } from '@pi-code/shared/core/types';
 
-function nextLineAfter(text: string): number | undefined {
-  // The last numbered line tells the model where to resume after truncation.
-  const lastLine = parseNumberedLine(text);
-  return lastLine === undefined ? undefined : lastLine + 1;
-}
-
 interface FileRequest {
   readonly path: string;
   readonly ranges?: ReadonlyArray<LineRange>;
@@ -46,10 +40,11 @@ async function readFileSection(cwd: string, file: FileRequest, limits: OutputLim
     const numbered = await readNumberedText(resolvedPath, limits, {
       ranges,
       hint: (truncation) => {
-        const next = nextLineAfter(truncation.content);
-        return next === undefined
+        // The last numbered line tells the model where to resume after truncation.
+        const lastLine = parseNumberedLine(truncation.content);
+        return lastLine === undefined
           ? `Use \`ranges\` on "${displayPath}" to read a narrower slice.`
-          : `Use \`ranges\` starting at line ${next} on "${displayPath}" to continue.`;
+          : `Use \`ranges\` starting at line ${lastLine + 1} on "${displayPath}" to continue.`;
       },
     });
     return { path: file.path, header, body: numbered, hasError: false };
@@ -60,19 +55,6 @@ async function readFileSection(cwd: string, file: FileRequest, limits: OutputLim
 
 function sectionText(section: FileSection): string {
   return section.hasError ? section.body : `${section.header}\n${section.body}`;
-}
-
-function assembleReadOutput(sections: readonly FileSection[]): {
-  text: string;
-  files: { path: string; content: string }[];
-} {
-  const text: string[] = [];
-  const files: { path: string; content: string }[] = [];
-  for (const section of sections) {
-    text.push(sectionText(section));
-    files.push({ path: section.path, content: section.body });
-  }
-  return { text: text.join('\n\n'), files };
 }
 
 export const readFileTool = defineTool({
@@ -132,7 +114,8 @@ export const readFileTool = defineTool({
       }
 
       const done = sections.filter((section): section is FileSection => section !== undefined);
-      const { text, files } = assembleReadOutput(done);
+      const text = done.map(sectionText).join('\n\n');
+      const files = done.map((section) => ({ path: section.path, content: section.body }));
       const allFailed = done.every((section) => section.hasError);
       return allFailed ? toolError(text, { files }) : toolResult(text, { files });
     } catch (err) {

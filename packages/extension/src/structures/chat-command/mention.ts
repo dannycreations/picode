@@ -10,22 +10,13 @@ import { readNumberedText } from '@pi-code/extension/utilities/truncate';
 import { MENTION_PATTERN, TAG_PATTERN } from '@pi-code/shared/core/constants';
 import { logger } from '@pi-code/shared/core/logger';
 import { standardizePath } from '@pi-code/shared/utilities/common';
-import { buildFileTree, renderFileTree } from '@pi-code/shared/utilities/tree';
+import { formatFileTree } from '@pi-code/shared/utilities/tree';
 
 import type { OutputLimits } from '@pi-code/extension/utilities/truncate';
 
 const FOLDER_MAX_FILES = 50;
 const FOLDER_MAX_DEPTH = 2;
 const FOLDER_CHAR_CAP = 20_000;
-
-async function readFileText(path: string, limits: OutputLimits): Promise<string> {
-  const check = await checkReadableFile(path);
-  if (!check.ok) {
-    throw new Error(check.body);
-  }
-
-  return readNumberedText(path, limits);
-}
 
 interface ResolvedMention {
   readonly kind: 'file' | 'folder';
@@ -85,7 +76,11 @@ async function resolveMention(raw: string, cwd: string, limits: OutputLimits): P
   }
   if (info.isFile()) {
     try {
-      return { kind: 'file', location, content: await readFileText(target, limits) };
+      const check = await checkReadableFile(target);
+      if (!check.ok) {
+        return { kind: 'file', location, content: check.body };
+      }
+      return { kind: 'file', location, content: await readNumberedText(target, limits) };
     } catch (err) {
       return { kind: 'file', location, content: formatThrownValue(err) };
     }
@@ -119,6 +114,6 @@ async function listFolderEntries(dir: string, cwd: string): Promise<string> {
   }
 
   const rootLabel = standardizePath(formatPathRelativeToCwdOrAbsolute(dir, cwd));
-  const tree = renderFileTree(buildFileTree(paths), rootLabel);
+  const tree = formatFileTree(paths, rootLabel);
   return truncated ? `${tree}\n\n... folder truncated: ${entryCount} entries listed ...` : tree;
 }

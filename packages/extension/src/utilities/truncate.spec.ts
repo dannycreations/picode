@@ -1,9 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { truncateHead, truncateTail } from '@earendil-works/pi-coding-agent';
 import { describe, expect, it } from 'vitest';
 
-import { readNumberedText, renderTruncatedText, shareOutputLimits, truncateOutput } from '@pi-code/extension/utilities/truncate';
+import { readNumberedText, renderTruncatedText, shareOutputLimits } from '@pi-code/extension/utilities/truncate';
 
 const limits = { maxLines: 5, maxBytes: 1024 };
 
@@ -25,17 +26,17 @@ describe('shareOutputLimits', () => {
   });
 });
 
-describe('truncateOutput', () => {
+describe('truncateHead/truncateTail', () => {
   it('returns content untouched when it fits the budget', () => {
     const content = buildLines(3);
-    const truncation = truncateOutput(content, { limits });
+    const truncation = truncateHead(content, limits);
 
     expect(truncation.truncated).toBe(false);
     expect(renderTruncatedText(truncation, 'head')).toBe(content);
   });
 
   it('keeps the first lines and appends a notice when truncating the head', () => {
-    const truncation = truncateOutput(buildLines(10), { limits });
+    const truncation = truncateHead(buildLines(10), limits);
     const text = renderTruncatedText(truncation, 'head');
 
     expect(truncation.truncated).toBe(true);
@@ -47,7 +48,7 @@ describe('truncateOutput', () => {
   });
 
   it('keeps the last lines and appends a notice when truncating the tail', () => {
-    const truncation = truncateOutput(buildLines(10), { limits, keep: 'tail' });
+    const truncation = truncateTail(buildLines(10), limits);
     const text = renderTruncatedText(truncation, 'tail');
 
     expect(text).toContain('line10');
@@ -57,14 +58,14 @@ describe('truncateOutput', () => {
 
   it('reports the byte limit when size is the binding constraint', () => {
     const content = buildLines(4, 'x'.repeat(200));
-    const truncation = truncateOutput(content, { limits: { maxLines: 100, maxBytes: 512 } });
+    const truncation = truncateHead(content, { maxLines: 100, maxBytes: 512 });
 
     expect(truncation.truncatedBy).toBe('bytes');
     expect(renderTruncatedText(truncation, 'head')).toMatch(/Truncated: showing the first \d+ of 4 lines \(.+ output limit\)\./);
   });
 
   it('appends the actionable hint to the notice', () => {
-    const truncation = truncateOutput(buildLines(10), { limits });
+    const truncation = truncateHead(buildLines(10), limits);
     const text = renderTruncatedText(truncation, 'head', 'Use `ranges` to continue.');
 
     expect(text).toContain('(5 line output limit).');
@@ -91,7 +92,7 @@ describe('truncateOutput', () => {
   });
 
   it('emits only the notice when the first line alone busts the byte budget', () => {
-    const truncation = truncateOutput(`${'x'.repeat(500)}\nsecond`, { limits: { maxLines: 10, maxBytes: 100 } });
+    const truncation = truncateHead(`${'x'.repeat(500)}\nsecond`, { maxLines: 10, maxBytes: 100 });
 
     expect(truncation.firstLineExceedsLimit).toBe(true);
     expect(renderTruncatedText(truncation, 'head')).toBe(

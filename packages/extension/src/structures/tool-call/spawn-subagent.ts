@@ -1,5 +1,5 @@
 import { formatThrownValue } from '@earendil-works/pi-ai';
-import { defineTool } from '@earendil-works/pi-coding-agent';
+import { defineTool, truncateHead } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { readOutputLimits } from '@pi-code/extension/core/settings';
@@ -7,7 +7,7 @@ import { recordSubagentUsage, registerLiveSubagent, SPAWN_SUBAGENT_TOOL_NAME } f
 import { createToolAbort } from '@pi-code/extension/structures/agent-runtime/brokers/tool-call';
 import { spawnSubagent } from '@pi-code/extension/structures/agent-runtime/subagent';
 import { toolError, toolResult } from '@pi-code/extension/structures/tool-call/helpers';
-import { renderTruncatedText, spillToTempLog, truncateOutput } from '@pi-code/extension/utilities/truncate';
+import { renderTruncatedText, spillToTempLog } from '@pi-code/extension/utilities/truncate';
 import { formatCost, standardizePath } from '@pi-code/shared/utilities/common';
 
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
@@ -44,7 +44,7 @@ async function renderOutcome(outcome: SubagentOutcome): Promise<string> {
   const baseHint = 'Re-run the sub-agent with a narrower brief to get the rest.';
   // Truncate once. Whether the report needs a file decides the hint wording, so
   // the text is rendered from this one result rather than truncating again.
-  const truncation = truncateOutput(outcome.text, { limits });
+  const truncation = truncateHead(outcome.text, limits);
 
   let hint = baseHint;
 

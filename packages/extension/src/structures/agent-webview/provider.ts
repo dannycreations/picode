@@ -4,7 +4,6 @@ import { setApprovalPresenter } from '@pi-code/extension/structures/agent-runtim
 import { postToWebview } from '@pi-code/extension/structures/agent-runtime/core/messenger';
 import { Runtime } from '@pi-code/extension/structures/agent-runtime/runtime';
 import { dispatch } from '@pi-code/extension/structures/agent-webview/dispatcher';
-import { WorkspaceService } from '@pi-code/extension/structures/agent-webview/workspace';
 import { COMMAND_IDS } from '@pi-code/shared/core/constants';
 
 import type { CancellationToken, ExtensionContext, Webview, WebviewView, WebviewViewProvider, WebviewViewResolveContext } from 'vscode';
@@ -61,13 +60,10 @@ function buildChatViewHtml(webview: Webview, extensionUri: Uri): string {
 export class ChatViewProvider implements WebviewViewProvider {
   public static readonly viewType = COMMAND_IDS.chatView;
 
-  private readonly workspace: WorkspaceService;
   private runtime: Runtime | null = null;
   private activeWebview: Webview | null = null;
 
-  public constructor(private readonly context: ExtensionContext) {
-    this.workspace = new WorkspaceService(context.globalStorageUri);
-  }
+  public constructor(private readonly context: ExtensionContext) {}
 
   // Global command → webview channel (show_settings, set_chat_input) used by
   // extension commands that run independently of any agent. Per-agent streaming
@@ -107,7 +103,7 @@ export class ChatViewProvider implements WebviewViewProvider {
 
     // One context per webview connection: historyEpoch must increase across
     // messages so concurrent history refreshs order themselves.
-    const context: MessageHandlerContext = { runtime, workspace: this.workspace, historyEpoch: 0 };
+    const context: MessageHandlerContext = { runtime, storageUri: this.context.globalStorageUri, historyEpoch: 0 };
 
     const subscriptions = Disposable.from(
       webview.onDidReceiveMessage((message: WebviewToExtensionMessage) => {

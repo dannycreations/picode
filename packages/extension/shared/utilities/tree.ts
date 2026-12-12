@@ -6,7 +6,7 @@ interface FileTreeNode {
   readonly children: Map<string, FileTreeNode>;
 }
 
-export function buildFileTree(paths: readonly string[]): FileTreeNode {
+function buildFileTree(paths: readonly string[]): FileTreeNode {
   const root: FileTreeNode = { name: '', isDir: true, children: new Map<string, FileTreeNode>() };
   for (const raw of paths) {
     const isDir = raw.endsWith('/');
@@ -44,7 +44,8 @@ interface StackItem {
   readonly isLast: boolean;
 }
 
-export function renderFileTree(root: FileTreeNode, rootLabel: string): string {
+export function formatFileTree(paths: readonly string[], rootLabel: string): string {
+  const root = buildFileTree(paths);
   const lines: string[] = [rootLabel];
 
   const stack: StackItem[] = [];

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
@@ -176,24 +176,20 @@ interface MarkdownProps {
 }
 
 export const Markdown = memo(({ markdown, search }: MarkdownProps) => {
-  const [isHovering, setIsHovering] = useState(false);
-
   const throttledMarkdown = useThrottledValue(markdown ?? '', markdownRefreshMs(markdown ?? ''));
 
   if (!markdown) return null;
 
   return (
-    <div onMouseEnter={() => setIsHovering(true)} onMouseLeave={() => setIsHovering(false)} className="relative w-full">
+    <div className="group relative w-full">
       <div className="break-words overflow-wrap-anywhere">
         <MarkdownBlock markdown={throttledMarkdown} search={search} />
       </div>
-      {isHovering && (
-        <div className="absolute -bottom-1 right-2 animate-fade-in rounded z-10">
-          <Tooltip content="Copy as markdown" side="left">
-            <CopyButton text={markdown} className="bg-vscode-editor-background transition-all duration-200" />
-          </Tooltip>
-        </div>
-      )}
+      <div className="hidden group-hover:block absolute -bottom-1 right-2 animate-fade-in rounded z-10">
+        <Tooltip content="Copy as markdown" side="left">
+          <CopyButton text={markdown} className="bg-vscode-editor-background transition-all duration-200" />
+        </Tooltip>
+      </div>
     </div>
   );
 });

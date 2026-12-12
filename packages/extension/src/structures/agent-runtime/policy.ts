@@ -1,6 +1,6 @@
 import { readAppSettings } from '@pi-code/extension/core/settings';
 import { requestApproval } from '@pi-code/extension/structures/agent-runtime/brokers/approval';
-import { getSubagentSession } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { liveSubagentForSession } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import {
   applyYoloDecision,
   resolveCommandAction,
@@ -99,7 +99,7 @@ export function createPolicyExtension(): InlineExtension {
           return { block: true, reason: decision.reason };
         }
 
-        const parentToolCallId = getSubagentSession(ctx.sessionManager.getSessionId());
+        const parentToolCallId = liveSubagentForSession(ctx.sessionManager.getSessionId())?.toolCallId;
         const approved = await requestApproval(toolName, event.toolCallId, event.input, parentToolCallId);
         return approved ? ALLOW : { block: true, reason: 'Action denied by user.' };
       });

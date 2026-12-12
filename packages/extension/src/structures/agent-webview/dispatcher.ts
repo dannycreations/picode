@@ -16,6 +16,7 @@ import {
   refreshModelCatalog,
   streamHistory,
 } from '@pi-code/extension/structures/agent-webview/session';
+import { openAttachment, openFile, openFileInChanges, openRawTask, saveImage } from '@pi-code/extension/structures/agent-webview/workspace';
 import { searchWorkspaceFiles } from '@pi-code/extension/utilities/fs';
 import { searchCommits } from '@pi-code/extension/utilities/git';
 import { getWorkspaceCwd, setSelectedWorkspace } from '@pi-code/extension/utilities/vscode';
@@ -25,13 +26,12 @@ import { HISTORY_SCOPES } from '@pi-code/shared/core/protocol';
 
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { Runtime } from '@pi-code/extension/structures/agent-runtime/runtime';
-import type { WorkspaceService } from '@pi-code/extension/structures/agent-webview/workspace';
 import type { ExtensionToWebviewMessage, HistoryItem, HistoryScope, WebviewToExtensionMessage } from '@pi-code/shared/core/protocol';
 import type { ChatMessage, StatsData } from '@pi-code/shared/core/types';
 
 export interface MessageHandlerContext {
   readonly runtime: Runtime;
-  readonly workspace: WorkspaceService;
+  readonly storageUri: Uri;
 
   historyEpoch: number;
 }
@@ -224,7 +224,7 @@ const HANDLER_MAP: HandlerMap = {
   },
   view_raw_task: async (msg, ctx) => {
     const path = msg.path || ctx.runtime.getSessionFile();
-    await ctx.workspace.openRawTask(path);
+    await openRawTask(path);
   },
   export_session: async (msg) => {
     const exported = await exportSession(msg.path, msg.id);
@@ -234,19 +234,19 @@ const HANDLER_MAP: HandlerMap = {
     const { path, archived } = await archiveSession(msg.path);
     ctx.runtime.postMessage({ type: 'archive_result', payload: { path, archived, id: msg.id, title: msg.title } });
   },
-  open_file: async (msg, ctx) => {
+  open_file: async (msg) => {
     const cwd = getWorkspaceCwd();
     if (msg.values?.diff) {
-      await ctx.workspace.openFileInChanges(cwd, msg.text, msg.values?.line);
+      await openFileInChanges(cwd, msg.text, msg.values?.line);
     } else {
-      await ctx.workspace.openFile(cwd, msg.text, msg.values?.line);
+      await openFile(cwd, msg.text, msg.values?.line);
     }
   },
   open_attachment: async (msg, ctx) => {
-    await ctx.workspace.openAttachment(msg.attachment);
+    await openAttachment(ctx.storageUri, msg.attachment);
   },
-  save_image: async (msg, ctx) => {
-    await ctx.workspace.saveImage(msg.dataUrl, msg.filename);
+  save_image: async (msg) => {
+    await saveImage(msg.dataUrl, msg.filename);
   },
   get_history: async (msg, ctx) => {
     await postHistory(ctx, msg.scope);
