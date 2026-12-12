@@ -50,7 +50,6 @@ export const ChatView: FC = () => {
 
   const models = useChatStore((state) => state.models);
   const settings = useChatStore((state) => state.settings);
-  const commands = useChatStore((state) => state.commands);
   const selectedModel = useChatStore((state) => state.selectedModel);
   const compact = useChatStore((state) => state.compact);
   const closeSubagentSession = useChatStore((state) => state.closeSubagentSession);
@@ -58,7 +57,6 @@ export const ChatView: FC = () => {
   const supportsImages = selectedModelItem?.supportsImages ?? false;
   const selectedModelContextWindow = resolveContextLimit(selectedModelItem?.contextWindow);
   const view = useChatStore((state) => state.view);
-  const appendToInput = useChatStore((state) => state.appendToInput);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     setComposerTextarea(textareaRef);
@@ -67,7 +65,6 @@ export const ChatView: FC = () => {
 
   const scope = useChatStore((state) => state.scope);
   const pastTasks = useChatStore((state) => state.historyByScope[state.scope]);
-  const deleteSessions = useChatStore((state) => state.deleteSessions);
 
   // Fetch the active scope's history the first time the history view opens.
   useEffect(() => {
@@ -406,9 +403,6 @@ export const ChatView: FC = () => {
           filter={historyFilter}
           onSelectTask={loadSession}
           onDone={handleHistoryDone}
-          onDeleteTasks={deleteSessions}
-          scope={scope}
-          setScope={(scope) => useChatStore.setState({ scope })}
           onViewRaw={viewRaw}
           onExport={exportSession}
           isSelectionMode={isHistorySelectionMode}
@@ -509,11 +503,9 @@ export const ChatView: FC = () => {
                   <ChatBody
                     message={message}
                     oldTodos={oldTodosById.get(message.id)}
-                    commands={commands}
                     search={searchContexts[item.index]}
                     onRespondTool={handleRespondToTool}
                     onAnswerQuestion={handleAnswer}
-                    onCopyToInput={appendToInput}
                   />
                 </div>
               );
@@ -537,12 +529,7 @@ export const ChatView: FC = () => {
                 Generate, refactor, and debug code with Pi Code.
               </p>
               {historyExpanded && (
-                <HistoryPreview
-                  history={pastTasks}
-                  onSelectTask={loadSession}
-                  onViewAllHistory={() => useChatStore.setState({ view: 'history' })}
-                  onDeleteTask={(path) => deleteSessions([path])}
-                />
+                <HistoryPreview history={pastTasks} onSelectTask={loadSession} onViewAllHistory={() => useChatStore.setState({ view: 'history' })} />
               )}
             </div>
           </div>

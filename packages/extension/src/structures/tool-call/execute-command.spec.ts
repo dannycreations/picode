@@ -216,7 +216,7 @@ describe('executeCommandTool cancellation', () => {
 
     // The process needs a moment to come up before it can be killed.
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(abortToolCall('cancel-one-test')).toBe(true);
+    abortToolCall('cancel-one-test');
 
     const result = (await running) as any;
     expect(result.details.cancelled).toBe(true);

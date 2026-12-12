@@ -2,7 +2,7 @@ import { defineTool } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { readOutputLimits } from '@pi-code/extension/core/settings';
-import { runFileMutation, runTool } from '@pi-code/extension/structures/tool-call/helpers';
+import { runFileMutation } from '@pi-code/extension/structures/tool-call/helpers';
 import { readExistingText, writeFileAtomic } from '@pi-code/extension/utilities/fs';
 import { buildFileChangeResult } from '@pi-code/extension/utilities/truncate';
 import { standardizePath } from '@pi-code/shared/utilities/common';
@@ -19,24 +19,22 @@ export const writeFileTool = defineTool({
     content: Type.String({ description: 'Complete file content; never truncate.' }),
   }),
   async execute(_toolCallId, params, signal, onUpdate, ctx) {
-    return runTool(onUpdate, 'writing to file', () =>
-      runFileMutation(ctx.cwd, params.path, 'writing to file', signal, async (resolvedPath) => {
-        const finalContent = stripCodeBlock(params.content);
+    return runFileMutation(ctx.cwd, params.path, 'writing to file', signal, onUpdate, async (resolvedPath) => {
+      const finalContent = stripCodeBlock(params.content);
 
-        // Prior content feeds the diff in the result; '' when there is none
-        // worth diffing (missing, oversized, or binary).
-        const oldContent = await readExistingText(resolvedPath);
+      // Prior content feeds the diff in the result; '' when there is none
+      // worth diffing (missing, oversized, or binary).
+      const oldContent = await readExistingText(resolvedPath);
 
-        await writeFileAtomic(resolvedPath, finalContent);
+      await writeFileAtomic(resolvedPath, finalContent);
 
-        return buildFileChangeResult({
-          limits: readOutputLimits(),
-          oldContent,
-          newContent: finalContent,
-          successMessage: `Wrote ${standardizePath(params.path)}`,
-          hint: `Write applied; read "${standardizePath(params.path)}" to verify the remaining changes.`,
-        });
-      }),
-    );
+      return buildFileChangeResult({
+        limits: readOutputLimits(),
+        oldContent,
+        newContent: finalContent,
+        successMessage: `Wrote ${standardizePath(params.path)}`,
+        hint: `Write applied; read "${standardizePath(params.path)}" to verify the remaining changes.`,
+      });
+    });
   },
 });

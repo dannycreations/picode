@@ -45,12 +45,7 @@ export function withTodoProgress(messages: readonly AgentMessage[], todoList?: T
     content: [{ type: 'text', text: formatTodoReminder(todoList) }],
     timestamp: Date.now(),
   };
-  const result: AgentMessage[] = [];
-  for (const msg of messages) {
-    if (!hasReminders(msg)) result.push(msg);
-  }
-  result.push(injected);
-  return result;
+  return [...messages.filter((msg) => !hasReminders(msg)), injected];
 }
 
 export function getLatestTodoList(messages: readonly AgentMessage[]): TodoItem[] | undefined {

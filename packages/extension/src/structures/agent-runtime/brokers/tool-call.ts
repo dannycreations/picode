@@ -35,10 +35,9 @@ export function createToolAbort(toolCallId: string, runSignal?: AbortSignal): To
   };
 }
 
-export function abortToolCall(toolCallId: string): boolean {
+export function abortToolCall(toolCallId: string): void {
   const state = toolAbortByCallId.get(toolCallId);
-  if (!state) return false;
+  if (!state) return;
   state.cancelled = true;
   state.controller.abort();
-  return true;
 }

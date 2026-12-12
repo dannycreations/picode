@@ -5,10 +5,11 @@ import TextareaAutosize from 'react-textarea-autosize';
 
 import { logger } from '@pi-code/shared/core/logger';
 import { defaultSettingValue } from '@pi-code/shared/core/settings';
+import { standardizePath } from '@pi-code/shared/utilities/common';
 import { classifyFileByContent, getFileExtension } from '@pi-code/webview/components/chat/helpers/attachment';
 import { splitTokenSegments } from '@pi-code/webview/components/chat/helpers/highlight';
 import { useChatCommand, useChatMention, useChatTag } from '@pi-code/webview/components/chat/hooks/useSuggestion';
-import { CommandMenu, CommitMenu, MentionMenu } from '@pi-code/webview/components/chat/SuggestionMenu';
+import { CommandMenu, SuggestionMenu } from '@pi-code/webview/components/chat/SuggestionMenu';
 import { AttachmentThumb } from '@pi-code/webview/components/shared/AttachmentThumb';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
@@ -16,6 +17,7 @@ import { readFileAsDataUrl } from '@pi-code/webview/utilities/common';
 
 import type { ChangeEvent, ClipboardEvent, FC, KeyboardEvent, RefObject } from 'react';
 import type { Attachment } from '@pi-code/shared/core/types';
+import type { CommitTagItem } from '@pi-code/webview/components/chat/helpers/mention';
 import type { UseSuggestionReturn } from '@pi-code/webview/components/chat/hooks/useSuggestion';
 
 interface ChatInputProps {
@@ -212,10 +214,27 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
           <CommandMenu commands={command.items} selectedIndex={command.selectedIndex} onSelect={command.select} onHover={command.setSelectedIndex} />
         )}
         {mention.isOpen && (
-          <MentionMenu items={mention.items} selectedIndex={mention.selectedIndex} onSelect={mention.select} onHover={mention.setSelectedIndex} />
+          <SuggestionMenu<string>
+            items={mention.items}
+            selectedIndex={mention.selectedIndex}
+            onSelect={mention.select}
+            onHover={mention.setSelectedIndex}
+            renderItem={(path) => <span className="truncate font-mono text-xs">{standardizePath(path)}</span>}
+          />
         )}
         {commit.isOpen && (
-          <CommitMenu items={commit.items} selectedIndex={commit.selectedIndex} onSelect={commit.select} onHover={commit.setSelectedIndex} />
+          <SuggestionMenu<CommitTagItem>
+            items={commit.items}
+            selectedIndex={commit.selectedIndex}
+            onSelect={commit.select}
+            onHover={commit.setSelectedIndex}
+            renderItem={(item, isSelected) => (
+              <>
+                <div className="truncate font-semibold text-xs">{item.label}</div>
+                <div className={cn('truncate text-xs', isSelected ? 'opacity-80' : 'text-vscode-descriptionForeground')}>{item.description}</div>
+              </>
+            )}
+          />
         )}
         <div className="relative flex">
           <div

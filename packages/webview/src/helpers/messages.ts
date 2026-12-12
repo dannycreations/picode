@@ -1,4 +1,4 @@
-import { findReplaceableFailedRequest, hasVisibleText, setBounded } from '@pi-code/shared/utilities/common';
+import { findReplaceableFailedRequest, hasVisibleOutput, setBounded } from '@pi-code/shared/utilities/common';
 import { buildToolSections, GROUP_TOOLS } from '@pi-code/webview/utilities/tool';
 
 import type { AssistantChatMessage, ChatMessage, ToolChatMessage, ToolSection } from '@pi-code/shared/core/types';
@@ -159,22 +159,6 @@ export function groupToolMessages(messages: ReadonlyArray<ChatMessage>): ChatMes
   return result;
 }
 
-interface MessageVisibility {
-  readonly renderable: boolean;
-  readonly hasText: boolean;
-  readonly hasReasoning: boolean;
-}
-
-const STATIC_VISIBILITY: MessageVisibility = { renderable: true, hasText: true, hasReasoning: false };
-
-export function messageVisibility(message: ChatMessage): MessageVisibility {
-  if (message.sender !== 'assistant') return STATIC_VISIBILITY;
-
-  const hasText = hasVisibleText(message.text);
-  const hasReasoning = hasVisibleText(message.reasoning);
-  return { renderable: hasText || hasReasoning, hasText, hasReasoning };
-}
-
 function todoListOf(message: ChatMessage): TodoItem[] | undefined {
   return message.sender === 'tool' && message.toolName === 'update_todo' ? message.todos : undefined;
 }
@@ -240,7 +224,9 @@ export function patchRetryDeadline(messages: ChatMessage[], retryAt: number | un
     const message = messages[index];
     if (message.sender !== 'api_request') continue;
     if (message.retryAt === retryAt) return messages;
-    return patchMessage(messages, message.id, { retryAt });
+    const next = messages.slice();
+    next[index] = { ...message, retryAt };
+    return next;
   }
   return messages;
 }
@@ -392,54 +378,47 @@ export function patchToolRow(
   return next ?? messages;
 }
 
-interface ReconcileOptions {
-  // Only incoming rows that match a queued row are applied; other senders pass through.
-  readonly queuedOnly: boolean;
-  // Queued rows with no incoming twin are dropped instead of kept.
-  readonly dropMissingQueued: boolean;
-  // Merge the incoming row over the existing one instead of replacing it wholesale.
-  readonly merge: boolean;
-}
-
-// Reconciles a transcript with an incoming set of rows by id: matched rows are
-// replaced (or merged) in place, unmatched incoming rows append at the end.
-function reconcileById(messages: ChatMessage[], incoming: readonly ChatMessage[], options: ReconcileOptions): ChatMessage[] {
-  const incomingById = new Map<string, ChatMessage>();
-  for (const message of incoming) incomingById.set(message.id, message);
-
-  const seen = new Set<string>();
-  const result: ChatMessage[] = [];
-  for (const message of messages) {
-    const replacement = !options.queuedOnly || message.sender === 'queue' ? incomingById.get(message.id) : undefined;
-    if (options.dropMissingQueued && message.sender === 'queue' && !replacement) continue;
-
-    seen.add(message.id);
-    result.push(replacement ? (options.merge ? { ...message, ...replacement } : replacement) : message);
-  }
-
-  for (const message of incoming) {
-    if (seen.has(message.id)) continue;
-    seen.add(message.id);
-    result.push(message);
-  }
-
-  return result;
-}
-
 export function deliverQueuedReplies(messages: ChatMessage[], delivered: ChatMessage[]): ChatMessage[] {
   if (delivered.length === 0) return messages;
 
   // A delivered reply reuses the id of the queued message it replaces, so the
   // queued variant must be swapped for the user variant instead of skipped as
   // a duplicate. Messages without a queued twin are appended.
-  return reconcileById(messages, delivered, { queuedOnly: false, dropMissingQueued: false, merge: false });
+  const deliveredById = new Map(delivered.map((message) => [message.id, message]));
+  const seen = new Set(messages.map((message) => message.id));
+  const result = messages.map((message) => deliveredById.get(message.id) ?? message);
+  for (const message of delivered) {
+    if (seen.has(message.id)) continue;
+    seen.add(message.id);
+    result.push(message);
+  }
+  return result;
 }
 
 export function patchReplyQueue(messages: ChatMessage[], queue: readonly ChatMessage[]): ChatMessage[] {
   // Update existing queued replies in place so their position stays fixed
   // even if non-queue messages were added after them in the transcript, and
   // drop queue entries that disappeared from the backend queue.
-  return reconcileById(messages, queue, { queuedOnly: true, dropMissingQueued: true, merge: true });
+  const queuedById = new Map(queue.map((message) => [message.id, message]));
+  const seen = new Set<string>();
+  const result: ChatMessage[] = [];
+  for (const message of messages) {
+    if (message.sender !== 'queue') {
+      seen.add(message.id);
+      result.push(message);
+      continue;
+    }
+    const replacement = queuedById.get(message.id);
+    if (!replacement) continue;
+    seen.add(message.id);
+    result.push({ ...message, ...replacement });
+  }
+  for (const message of queue) {
+    if (seen.has(message.id)) continue;
+    seen.add(message.id);
+    result.push(message);
+  }
+  return result;
 }
 
 function noticeKey(message: ChatMessage): string {
@@ -490,7 +469,7 @@ export function buildChatRenderModel(messages: ReadonlyArray<ChatMessage>): Chat
       latestTodos = todos;
     }
 
-    if (!messageVisibility(message).renderable) continue;
+    if (message.sender === 'assistant' && !hasVisibleOutput(message)) continue;
     visible.push(message);
   }
 

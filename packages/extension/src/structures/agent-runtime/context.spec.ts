@@ -201,7 +201,7 @@ describe('composeSystemPrompt MCP section', () => {
       web: { kind: 'remote', url: 'https://mcp.example/mcp' },
     });
 
-    const prompt = composeSystemContext({ cwd: '/w' });
+    const prompt = composeSystemContext({ cwd: '/w', selectedTools: ['mcp'] });
 
     expect(prompt).toContain('## MCP Servers');
     expect(prompt).toContain('- hot: local, autorun');
@@ -214,8 +214,7 @@ describe('composeSystemPrompt MCP section', () => {
       bare: { kind: 'local', command: 'npx' },
     });
 
-    const prompt = composeSystemContext({ cwd: '/w' });
-
+    const prompt = composeSystemContext({ cwd: '/w', selectedTools: ['mcp'] });
     expect(prompt).toContain('- search: Web search over SearXNG (remote, on demand)');
     expect(prompt).toContain('- bare: local, on demand');
   });
@@ -223,6 +222,12 @@ describe('composeSystemPrompt MCP section', () => {
   it('omits the section when no servers are active', () => {
     setActiveMcpConfig({});
 
-    expect(composeSystemContext({ customPrompt: 'C', cwd: '/w' })).toBe('C');
+    expect(composeSystemContext({ customPrompt: 'C', cwd: '/w', selectedTools: ['mcp'] })).toBe('C');
+  });
+
+  it('omits the section when the mcp tool is not selected', () => {
+    setActiveMcpConfig({ hot: { kind: 'local', command: 'npx', autorun: true } });
+
+    expect(composeSystemContext({ customPrompt: 'C', cwd: '/w', selectedTools: ['read_file'] })).toBe('C');
   });
 });

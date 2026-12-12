@@ -276,40 +276,32 @@ export function getSettingSpec(key: SettingKey): SettingSpec {
 
 export const MAX_RETRY_COUNT = SETTINGS_SCHEMA.retryOnError.maximum;
 
-function defaultValue(key: SettingKey): unknown {
-  const fallback = SETTINGS_SCHEMA[key].default;
-  return Array.isArray(fallback) ? [...fallback] : fallback;
-}
-
 export function defaultSettingValue<K extends SettingKey>(key: K): AppSettings[K] {
-  return defaultValue(key) as AppSettings[K];
+  const fallback = SETTINGS_SCHEMA[key].default;
+  return (Array.isArray(fallback) ? [...fallback] : fallback) as AppSettings[K];
 }
 
 export function coerceSetting<K extends SettingKey>(key: K, value: unknown): AppSettings[K] {
   const spec = getSettingSpec(key);
-  const fallback = defaultSettingValue(key);
 
   switch (spec.type) {
     case 'boolean': {
-      if (typeof value === 'boolean') {
-        return value as AppSettings[K];
-      }
-      return fallback;
+      return (typeof value === 'boolean' ? value : defaultSettingValue(key)) as AppSettings[K];
     }
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) {
-        return fallback;
+        return defaultSettingValue(key);
       }
       return Math.min(Math.max(value, spec.minimum), spec.maximum) as AppSettings[K];
     }
     case 'string': {
-      return (typeof value === 'string' ? value : fallback) as AppSettings[K];
+      return (typeof value === 'string' ? value : defaultSettingValue(key)) as AppSettings[K];
     }
     case 'string[]': {
       if (Array.isArray(value)) {
         return value.filter((item) => typeof item === 'string') as unknown as AppSettings[K];
       }
-      return fallback;
+      return defaultSettingValue(key);
     }
   }
 }

@@ -119,7 +119,10 @@ function renderSkills(selectedTools: readonly string[] | undefined, skills: read
   return [...intro, '', '### Available Skills', '', ...entries].join('\n');
 }
 
-function renderMcpServers(config: McpConfig): string {
+function renderMcpServers(selectedTools: readonly string[] | undefined, config: McpConfig): string {
+  // Sub-agent sessions never select the mcp tool, so the section would only
+  // advertise servers they cannot call.
+  if (!selectedTools?.includes('mcp')) return '';
   const servers = Object.entries(config);
   if (servers.length === 0) return '';
 
@@ -152,7 +155,7 @@ export function composeSystemContext(options: BuildSystemPromptOptions): string 
     options.customPrompt?.trim(),
     options.appendSystemPrompt?.trim(),
     renderSkills(options.selectedTools, options.skills).trim(),
-    renderMcpServers(getActiveMcpConfig()).trim(),
+    renderMcpServers(options.selectedTools, getActiveMcpConfig()).trim(),
     renderSubagentGuidance(options.selectedTools).trim(),
     renderProjectContext(options.contextFiles).trim(),
   ];

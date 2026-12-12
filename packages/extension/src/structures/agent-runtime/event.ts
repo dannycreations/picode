@@ -53,7 +53,7 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
       };
 
     case 'turn_start': {
-      const nextId = nextApiRequestId();
+      const nextId = `api-req-${uuidv7()}`;
       return {
         message: {
           type: 'api_request_start',
@@ -64,7 +64,7 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
     }
 
     case 'turn_end': {
-      const id = apiRequestId || nextApiRequestId();
+      const id = apiRequestId || `api-req-${uuidv7()}`;
       const msg = event.message?.role === 'assistant' ? event.message : undefined;
       const isError = msg?.stopReason === 'error';
       return {
@@ -263,8 +263,4 @@ export function createStats(session: AgentSession): StatsData | undefined {
     logger.error('Failed to create session stats message:', err);
     return undefined;
   }
-}
-
-function nextApiRequestId(): string {
-  return `api-req-${uuidv7()}`;
 }

@@ -172,19 +172,15 @@ export const executeCommandTool = defineTool({
         return delta;
       };
 
-      const sendDelta = (delta: string): void => {
-        onUpdate?.({
-          content: [{ type: 'text', text: delta }],
-          details: { exitCode: null, signalCode: null, output: delta, timedOut: false },
-        });
-      };
-
       // Everything that is still waiting goes out, even when nothing arrived
       // since the last flush, so no part of the output is left behind.
       const drainStream = (): void => {
         if (!onUpdate) return;
         for (let delta = takeDelta(); delta !== undefined; delta = takeDelta()) {
-          sendDelta(delta);
+          onUpdate({
+            content: [{ type: 'text', text: delta }],
+            details: { exitCode: null, signalCode: null, output: delta, timedOut: false },
+          });
         }
       };
 
@@ -196,11 +192,6 @@ export const executeCommandTool = defineTool({
         if (!streamDirty) return;
         streamDirty = false;
         drainStream();
-      };
-
-      const scheduleStream = () => {
-        if (streamTimer !== null) return;
-        streamTimer = setTimeout(flushStream, STREAM_FLUSH_MS);
       };
 
       const streamUpdate = (text: string): void => {
@@ -224,7 +215,9 @@ export const executeCommandTool = defineTool({
         }
 
         streamDirty = true;
-        scheduleStream();
+        if (streamTimer === null) {
+          streamTimer = setTimeout(flushStream, STREAM_FLUSH_MS);
+        }
       };
 
       const appendOutput = (text: string) => {
@@ -294,13 +287,6 @@ export const executeCommandTool = defineTool({
       let exitGraceTimer: ReturnType<typeof setTimeout> | null = null;
       let killing = false;
 
-      const detachSignal = () => {
-        if (onAbort) {
-          abort.signal.removeEventListener('abort', onAbort);
-          onAbort = null;
-        }
-      };
-
       const clearTimers = () => {
         if (timeoutTimer) {
           clearTimeout(timeoutTimer);
@@ -319,7 +305,10 @@ export const executeCommandTool = defineTool({
       const finish = async (exitCode: number | null, signalCode: string | null): Promise<void> => {
         if (finished) return;
         finished = true;
-        detachSignal();
+        if (onAbort) {
+          abort.signal.removeEventListener('abort', onAbort);
+          onAbort = null;
+        }
         clearTimers();
         if (cp.pid) untrackDetachedChildPid(cp.pid);
 

@@ -223,6 +223,7 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
   let integrationAttempted = false;
   let session: AgentSession | undefined;
   let unsubscribe: (() => void) | undefined;
+  let onAbort: (() => void) | undefined;
 
   try {
     if (input.mutate) {
@@ -238,9 +239,6 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
     }
 
     input.onProgress?.('');
-    if (input.signal?.aborted) {
-      return cancelled();
-    }
 
     session = await createChildSession(effectiveCwd, tools, input.model, input.toolCallId);
 
@@ -252,7 +250,7 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
       return cancelled();
     }
 
-    const onAbort = (): void => {
+    onAbort = (): void => {
       void session?.abort().catch((err) => logger.error('Failed to abort sub-agent session:', err));
     };
 
@@ -268,45 +266,44 @@ export async function spawnSubagent(input: SubagentInput): Promise<SubagentOutco
       throw err;
     }
 
-    try {
-      input.signal?.addEventListener('abort', onAbort, { once: true });
-      // The brief is model authored, so prompt template expansion stays off to
-      // keep a stray leading slash from loading an unrelated template.
-      await session.prompt(`${instructions}\n\n## Task\n\n${input.task.trim()}`, {
-        expandPromptTemplates: false,
-        source: 'extension',
-      });
+    input.signal?.addEventListener('abort', onAbort, { once: true });
+    // The brief is model authored, so prompt template expansion stays off to
+    // keep a stray leading slash from loading an unrelated template.
+    await session.prompt(`${instructions}\n\n## Task\n\n${input.task.trim()}`, {
+      expandPromptTemplates: false,
+      source: 'extension',
+    });
 
-      const { text, error } = lastAssistantText(session);
-      const aborted = input.signal?.aborted === true;
+    const { text, error } = lastAssistantText(session);
+    const aborted = input.signal?.aborted === true;
 
-      let finalText = text;
-      let finalError = aborted ? 'Sub-agent was cancelled.' : error;
+    let finalText = text;
+    let finalError = aborted ? 'Sub-agent was cancelled.' : error;
 
-      if (worktree && !aborted) {
-        const integration = await withWorktreeLock(() => integrateIsolatedWorktree(worktree!));
-        integrationAttempted = true;
-        if (!integration.ok) {
-          finalError = finalError ?? integration.reason;
-          finalText = finalText ? `${finalText}\n\n${integration.reason}` : integration.reason;
-        }
+    if (worktree && !aborted) {
+      const integration = await withWorktreeLock(() => integrateIsolatedWorktree(worktree!));
+      integrationAttempted = true;
+      if (!integration.ok) {
+        finalError = finalError ?? integration.reason;
+        finalText = finalText ? `${finalText}\n\n${integration.reason}` : integration.reason;
       }
-
-      return {
-        text: finalText,
-        steps: steps(),
-        usage: collectUsage(session),
-        error: finalError,
-        duration: elapsedSeconds(startTime),
-      };
-    } finally {
-      input.signal?.removeEventListener('abort', onAbort);
-      unsubscribe?.();
-      // The session stays alive: it is the sub-agent's own transcript, and the
-      // user opens it from the task that delegated the work. The registry
-      // releases it together with the parent task.
     }
+
+    return {
+      text: finalText,
+      steps: steps(),
+      usage: collectUsage(session),
+      error: finalError,
+      duration: elapsedSeconds(startTime),
+    };
   } finally {
+    if (onAbort) {
+      input.signal?.removeEventListener('abort', onAbort);
+    }
+    unsubscribe?.();
+    // The session stays alive: it is the sub-agent's own transcript, and the
+    // user opens it from the task that delegated the work. The registry
+    // releases it together with the parent task.
     // A sub-agent that never got a session has no transcript to open.
     if (!session) unregisterLiveSubagent(input.toolCallId);
     // An integration that ran keeps the worktree, whether it merged the changes

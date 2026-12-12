@@ -27,13 +27,8 @@ export function formatTimeAgo(ts: number): string {
     return 'Just now';
   }
 
-  for (const [unit, secondsInUnit] of TIME_DIVISIONS) {
-    if (Math.abs(diffSeconds) >= secondsInUnit) {
-      return TIME_AGO.format(Math.round(diffSeconds / secondsInUnit), unit);
-    }
-  }
-
-  return 'Just now';
+  const [unit, secondsInUnit] = TIME_DIVISIONS.find(([, seconds]) => Math.abs(diffSeconds) >= seconds)!;
+  return TIME_AGO.format(Math.round(diffSeconds / secondsInUnit), unit);
 }
 
 export function formatDuration(totalSeconds: number): string {

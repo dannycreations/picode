@@ -92,10 +92,6 @@ function rankEntries(entries: readonly DirectoryListing[], needle: string): Dire
   return ranked.map((entry) => entry.entry);
 }
 
-function toSearchPath(entry: DirectoryListing): string {
-  return entry.isDir ? `${entry.rel}/` : entry.rel;
-}
-
 const MAX_RESULTS = 50;
 const MAX_SCANNED = 8000;
 const SEARCH_MAX_DEPTH = 2;
@@ -104,15 +100,6 @@ interface DirectoryListing {
   readonly rel: string;
   readonly isFile: boolean;
   readonly isDir: boolean;
-}
-
-async function listSearchableDirectory(start: string, cwd: string, maxDepth: number): Promise<DirectoryListing[]> {
-  const entries: DirectoryListing[] = [];
-  for await (const { rel, entry } of walkDirectory(start, maxDepth, cwd)) {
-    entries.push({ rel, isFile: entry.isFile, isDir: entry.isDir });
-    if (entries.length >= MAX_SCANNED) break;
-  }
-  return entries;
 }
 
 export async function searchWorkspaceFiles(query: string, cwd: string): Promise<string[]> {
@@ -127,14 +114,19 @@ export async function searchWorkspaceFiles(query: string, cwd: string): Promise<
   if (getCwdRelativePath(start, cwd) === undefined) return [];
 
   // A bare query lists the top level only; a named query searches deeper and ranks matches.
-  const listing = await listSearchableDirectory(start, cwd, needle === '' ? 0 : SEARCH_MAX_DEPTH);
+  const listing: DirectoryListing[] = [];
+  for await (const { rel, entry } of walkDirectory(start, needle === '' ? 0 : SEARCH_MAX_DEPTH, cwd)) {
+    listing.push({ rel, isFile: entry.isFile, isDir: entry.isDir });
+    if (listing.length >= MAX_SCANNED) break;
+  }
   const entries = listing.filter((entry) => entry.isFile || entry.isDir);
+  const toPath = (entry: DirectoryListing): string => (entry.isDir ? `${entry.rel}/` : entry.rel);
 
   if (needle === '') {
     return entries
       .sort((a, b) => pathCollator.compare(a.rel, b.rel))
       .slice(0, MAX_RESULTS)
-      .map(toSearchPath);
+      .map(toPath);
   }
 
   return rankEntries(
@@ -142,7 +134,7 @@ export async function searchWorkspaceFiles(query: string, cwd: string): Promise<
     needle,
   )
     .slice(0, MAX_RESULTS)
-    .map(toSearchPath);
+    .map(toPath);
 }
 
 const MEGABYTE = 1024 * 1024;
@@ -223,21 +215,6 @@ export async function* streamLines(filePath: string): AsyncGenerator<string> {
     rl.close();
     stream.destroy();
   }
-}
-
-export async function readLines(filePath: string, maxLines: number): Promise<string[]> {
-  const lines: string[] = [];
-  try {
-    for await (const line of streamLines(filePath)) {
-      lines.push(line);
-      if (lines.length >= maxLines) {
-        break;
-      }
-    }
-  } catch (err) {
-    throw new Error(`Failed to read lines from "${standardizePath(filePath)}": ${err instanceof Error ? err.message : String(err)}`);
-  }
-  return lines;
 }
 
 export function hasRanges(ranges: ReadonlyArray<LineRange> | undefined): ranges is ReadonlyArray<LineRange> {

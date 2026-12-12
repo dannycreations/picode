@@ -2,12 +2,12 @@ import { cn } from 'cn';
 import { ChevronUp, Lightbulb, MessageCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { hasVisibleText } from '@pi-code/shared/utilities/common';
 import { Markdown } from '@pi-code/webview/components/chat/markdown/Markdown';
 import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { locateOccurrences, SearchableText } from '@pi-code/webview/components/shared/Highlight';
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
-import { messageVisibility } from '@pi-code/webview/helpers/messages';
 
 import type { FC } from 'react';
 import type { AssistantChatMessage } from '@pi-code/shared/core/types';
@@ -23,7 +23,8 @@ export const AssistantMessage: FC<AssistantMessageProps> = ({ message, search })
 
   // What the answer shows is settled when the fragment arrives, so the answer
   // that is still streaming in is never read from end to end.
-  const { hasText, hasReasoning } = messageVisibility(message);
+  const hasText = hasVisibleText(message.text);
+  const hasReasoning = hasVisibleText(message.reasoning);
   const reasoning = hasReasoning ? (message.reasoning ?? '').trim() : '';
   // The scan is over the whole reasoning text; memoize it so unrelated
   // re-renders (hover, sibling rows) do not rescan unchanged text.

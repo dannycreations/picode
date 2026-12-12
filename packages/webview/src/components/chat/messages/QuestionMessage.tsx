@@ -8,6 +8,7 @@ import { AttachmentRow } from '@pi-code/webview/components/shared/AttachmentThum
 import { locateOccurrences, SearchableText } from '@pi-code/webview/components/shared/Highlight';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { getQuestionView } from '@pi-code/webview/helpers/questions';
+import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { FC, MouseEvent } from 'react';
 import type { Attachment, ToolChatMessage } from '@pi-code/shared/core/types';
@@ -17,10 +18,10 @@ interface QuestionMessageProps {
   readonly message: ToolChatMessage;
   readonly search?: SearchContext;
   readonly onAnswerQuestion: (questionId: string, text: string, attachments?: Attachment[]) => void;
-  readonly onCopyToInput: (text: string) => void;
 }
 
-export const QuestionMessage: FC<QuestionMessageProps> = ({ message, search, onAnswerQuestion, onCopyToInput }) => {
+export const QuestionMessage: FC<QuestionMessageProps> = ({ message, search, onAnswerQuestion }) => {
+  const appendToInput = useChatStore((state) => state.appendToInput);
   const { question, suggestions, answer } = getQuestionView(message);
 
   // The tool call stays in flight until the user replies, so its status is the
@@ -41,7 +42,7 @@ export const QuestionMessage: FC<QuestionMessageProps> = ({ message, search, onA
     // Shift-click mirrors the chat conventions: stage the suggestion in the
     // input box so it can be edited instead of answering right away.
     if (event.shiftKey) {
-      onCopyToInput(suggestion);
+      appendToInput(suggestion);
       return;
     }
     onAnswerQuestion(message.id, suggestion);
@@ -74,7 +75,7 @@ export const QuestionMessage: FC<QuestionMessageProps> = ({ message, search, onA
                   <button
                     onClick={(event) => {
                       event.stopPropagation();
-                      onCopyToInput(suggestion);
+                      appendToInput(suggestion);
                     }}
                     className="absolute top-1.5 right-1.5 p-1 rounded bg-vscode-input-background text-vscode-descriptionForeground hover:text-vscode-foreground border-none cursor-pointer opacity-0 group-hover/suggestion:opacity-100 transition-opacity"
                   >

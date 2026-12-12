@@ -171,7 +171,7 @@ export function resolvePathAction(
   allowedPatterns: readonly string[],
   deniedPatterns: readonly string[],
 ): ApprovalDecision['action'] {
-  if (!filePath || filePath.includes('\0')) return 'deny';
+  if (filePath.includes('\0')) return 'deny';
 
   const decision = decidePathAction(resolveFileLocation(cwd, filePath), allowedPatterns, deniedPatterns);
   if (decision === 'deny') return 'deny';

@@ -9,17 +9,16 @@ import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { FC } from 'react';
-import type { CommandItem } from '@pi-code/shared/core/protocol';
 import type { QueueChatMessage, UserChatMessage } from '@pi-code/shared/core/types';
 import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
 
 interface TokenizedTextProps {
   readonly text: string;
-  readonly commands: readonly CommandItem[];
   readonly search?: SearchContext;
 }
 
-const TokenizedText: FC<TokenizedTextProps> = ({ text, commands, search }) => {
+const TokenizedText: FC<TokenizedTextProps> = ({ text, search }) => {
+  const commands = useChatStore((state) => state.commands);
   const body = text.trim();
 
   if (search) {
@@ -43,11 +42,10 @@ const TokenizedText: FC<TokenizedTextProps> = ({ text, commands, search }) => {
 
 interface QueueMessageProps {
   readonly message: QueueChatMessage;
-  readonly commands: readonly CommandItem[];
   readonly search?: SearchContext;
 }
 
-export const QueueMessage: FC<QueueMessageProps> = ({ message, commands, search }) => {
+export const QueueMessage: FC<QueueMessageProps> = ({ message, search }) => {
   // The draft only exists while the row is being edited, so one state carries
   // both the mode and the text.
   const [draft, setDraft] = useState<string | null>(null);
@@ -91,7 +89,7 @@ export const QueueMessage: FC<QueueMessageProps> = ({ message, commands, search 
         </div>
       ) : (
         <div className="message-surface whitespace-pre-wrap leading-normal select-text">
-          <TokenizedText text={message.text} commands={commands} search={search} />
+          <TokenizedText text={message.text} search={search} />
           <AttachmentRow attachments={message.attachments} />
           <div className="flex justify-end gap-3.5 mt-3 pt-2.5 border-t border-vscode-panel-border/50 text-xs select-none">
             <button onClick={() => setDraft(message.text)} className="text-button text-vscode-textLink-foreground hover:underline">
@@ -109,16 +107,15 @@ export const QueueMessage: FC<QueueMessageProps> = ({ message, commands, search 
 
 interface UserMessageProps {
   readonly message: UserChatMessage;
-  readonly commands: readonly CommandItem[];
   readonly search?: SearchContext;
 }
 
-export const UserMessage: FC<UserMessageProps> = ({ message, commands, search }) => {
+export const UserMessage: FC<UserMessageProps> = ({ message, search }) => {
   return (
     <div className="group flex flex-col gap-1">
       <MessageHeader icon={<User size={14} className="text-vscode-focusBorder shrink-0" />} title="Ask" timestamp={message.timestamp} />
       <div className="message-surface whitespace-pre-wrap leading-normal select-text">
-        <TokenizedText text={message.text} commands={commands} search={search} />
+        <TokenizedText text={message.text} search={search} />
         <AttachmentRow attachments={message.attachments} />
       </div>
     </div>

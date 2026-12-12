@@ -8,8 +8,8 @@ import { writeFileTool } from '@pi-code/extension/structures/tool-call/write-fil
 
 export const CORE_TOOLS = [deleteFileTool, editFileTool, readFileTool, writeFileTool, executeCommandTool, askQuestionTool, updateTodoTool] as const;
 
-export const READ_ONLY_TOOLS = ['read_file', 'execute_command'] as const;
-export const MUTATING_TOOLS = ['write_file', 'edit_file', 'delete_file'] as const;
+const READ_ONLY_TOOLS = ['read_file', 'execute_command'] as const;
+const MUTATING_TOOLS = ['write_file', 'edit_file', 'delete_file'] as const;
 
 export type SubagentToolName = (typeof READ_ONLY_TOOLS)[number] | (typeof MUTATING_TOOLS)[number];
 

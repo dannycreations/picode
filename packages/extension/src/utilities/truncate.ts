@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { uuidv7 } from '@earendil-works/pi-ai';
 import { formatSize, generateDiffString, truncateHead, truncateTail } from '@earendil-works/pi-coding-agent';
 
-import { hasRanges, numberLines, readLines } from '@pi-code/extension/utilities/fs';
+import { hasRanges, numberLines, streamLines } from '@pi-code/extension/utilities/fs';
 import { logger } from '@pi-code/shared/core/logger';
 import { BYTES_PER_KILOBYTE } from '@pi-code/shared/utilities/common';
 
@@ -102,7 +102,11 @@ export async function readNumberedText(filePath: string, limits: OutputLimits, o
   // one at a time instead of spreading onto the argument stack.
   const maxLines = hasRanges(ranges) ? ranges.reduce((max, range) => Math.max(max, 1, range.end), 0) : limits.maxLines;
 
-  const lines = await readLines(filePath, maxLines);
+  const lines: string[] = [];
+  for await (const line of streamLines(filePath)) {
+    lines.push(line);
+    if (lines.length >= maxLines) break;
+  }
   const truncation = truncateOutput(numberLines(lines, ranges), { limits });
   return renderTruncatedText(truncation, 'head', options?.hint?.(truncation));
 }

@@ -3,7 +3,7 @@ import { defineTool, normalizeToLF } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 
 import { readOutputLimits } from '@pi-code/extension/core/settings';
-import { runFileMutation, runTool, toolError } from '@pi-code/extension/structures/tool-call/helpers';
+import { runFileMutation, toolError } from '@pi-code/extension/structures/tool-call/helpers';
 import { checkReadableFile, writeFileAtomic } from '@pi-code/extension/utilities/fs';
 import { buildFileChangeResult } from '@pi-code/extension/utilities/truncate';
 import { countOccurrences, escapeRegExp, standardizePath } from '@pi-code/shared/utilities/common';
@@ -42,14 +42,6 @@ function buildFuzzyRegexes(oldText: string): readonly [RegExp, RegExp] {
   }
   const tokenPattern = words.length > 0 ? new RegExp(words.join('\\s+'), 'g') : /(?!)/g;
   return [new RegExp(pattern, 'g'), tokenPattern];
-}
-
-function detectLineEnding(text: string): string {
-  return text.includes('\r\n') ? '\r\n' : '\n';
-}
-
-function restoreLineEndings(text: string, eol: string): string {
-  return eol === '\n' ? text : text.replace(/\n/g, eol);
 }
 
 type MatchStrategy = 'exact' | 'whitespace' | 'token';
@@ -113,57 +105,56 @@ export const editFileTool = defineTool({
   }),
   async execute(_toolCallId, params, signal, onUpdate, ctx) {
     const { path, search, replace } = params;
-    return runTool(onUpdate, 'editing file', () =>
-      runFileMutation(ctx.cwd, path, 'editing file', signal, async (resolvedPath) => {
-        let originalContent: string | null = null;
-        const check = await checkReadableFile(resolvedPath);
-        if (check.ok) {
-          if (search === '') {
-            return toolError(`Error: \`path\` already exists: ${standardizePath(path)}. Use a non-empty \`search\` to modify it.`);
-          }
-          originalContent = await readFile(resolvedPath, 'utf8');
-        } else if (search !== '' || !check.missing) {
-          // A present-but-unreadable file must never fall through to creation,
-          // which would overwrite it with `replace`.
-          return toolError(`${check.body} Use \`write_file\` to overwrite this file, or \`read_file\` with \`ranges\` to inspect a portion.`);
+    return runFileMutation(ctx.cwd, path, 'editing file', signal, onUpdate, async (resolvedPath) => {
+      const searchLF = normalizeToLF(search);
+      if (search !== '' && searchLF === normalizeToLF(replace)) {
+        return toolError('Error: `search` and `replace` are identical; nothing to change.');
+      }
+
+      let originalContent: string | null = null;
+      const check = await checkReadableFile(resolvedPath);
+      if (check.ok) {
+        if (search === '') {
+          return toolError(`Error: \`path\` already exists: ${standardizePath(path)}. Use a non-empty \`search\` to modify it.`);
         }
+        originalContent = await readFile(resolvedPath, 'utf8');
+      } else if (search !== '' || !check.missing) {
+        // A present-but-unreadable file must never fall through to creation,
+        // which would overwrite it with `replace`.
+        return toolError(`${check.body} Use \`write_file\` to overwrite this file, or \`read_file\` with \`ranges\` to inspect a portion.`);
+      }
 
-        if (originalContent === null) {
-          await writeFileAtomic(resolvedPath, replace);
+      if (originalContent === null) {
+        await writeFileAtomic(resolvedPath, replace);
 
-          return buildFileChangeResult({
-            limits: readOutputLimits(),
-            oldContent: '',
-            newContent: replace,
-            successMessage: `Created ${standardizePath(path)}`,
-            hint: `File created; read "${standardizePath(path)}" to verify the contents.`,
-          });
-        }
-
-        const searchLF = normalizeToLF(search);
-        if (searchLF === normalizeToLF(replace)) {
-          return toolError('Error: `search` and `replace` are identical; nothing to change.');
-        }
-
-        const expected = params.expected ?? 1;
-        const oldText = restoreLineEndings(searchLF, detectLineEnding(originalContent));
-        const outcome = replaceExpected(originalContent, oldText, replace, expected, path);
-        if (outcome.error !== undefined) {
-          return toolError(outcome.error);
-        }
-
-        await writeFileAtomic(resolvedPath, outcome.content);
-
-        const result = buildFileChangeResult({
+        return buildFileChangeResult({
           limits: readOutputLimits(),
-          oldContent: originalContent,
-          newContent: outcome.content,
-          successMessage: `Updated ${standardizePath(path)}`,
-          hint: `Edit applied; read "${standardizePath(path)}" to verify the remaining changes.`,
+          oldContent: '',
+          newContent: replace,
+          successMessage: `Created ${standardizePath(path)}`,
+          hint: `File created; read "${standardizePath(path)}" to verify the contents.`,
         });
+      }
 
-        return outcome.strategy === 'exact' ? result : withMatchNote(result, outcome.strategy, outcome.matched);
-      }),
-    );
+      const expected = params.expected ?? 1;
+      const eol = originalContent.includes('\r\n') ? '\r\n' : '\n';
+      const oldText = eol === '\n' ? searchLF : searchLF.replace(/\n/g, eol);
+      const outcome = replaceExpected(originalContent, oldText, replace, expected, path);
+      if (outcome.error !== undefined) {
+        return toolError(outcome.error);
+      }
+
+      await writeFileAtomic(resolvedPath, outcome.content);
+
+      const result = buildFileChangeResult({
+        limits: readOutputLimits(),
+        oldContent: originalContent,
+        newContent: outcome.content,
+        successMessage: `Updated ${standardizePath(path)}`,
+        hint: `Edit applied; read "${standardizePath(path)}" to verify the remaining changes.`,
+      });
+
+      return outcome.strategy === 'exact' ? result : withMatchNote(result, outcome.strategy, outcome.matched);
+    });
   },
 });

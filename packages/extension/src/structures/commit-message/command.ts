@@ -126,6 +126,8 @@ async function generateAndApply(
 export function registerCommitMessageCommands(): Disposable {
   const generateCommand = commands.registerCommand(COMMAND_IDS.generateCommitMessage, async (scmRequest?: ScmRequest) => {
     logger.info('Generate Commit Message command triggered.');
+    let controller: AbortController | undefined;
+    let cwd = '';
     try {
       const repo = await getGitRepository(resolveRootUri(scmRequest));
       if (!repo) {
@@ -135,55 +137,56 @@ export function registerCommitMessageCommands(): Disposable {
       }
       logger.debug(`Git repository resolved successfully: ${repo.rootUri.fsPath}`);
 
-      const cwd = repo.rootUri.fsPath;
+      cwd = repo.rootUri.fsPath;
 
       if (activeGenerations.has(cwd)) {
         logger.debug(`Already generating commit message for repository: ${cwd}. Ignoring duplicate request.`);
         return;
       }
 
-      const controller = new AbortController();
-      activeGenerations.set(cwd, controller);
+      const abortController = new AbortController();
+      controller = abortController;
+      activeGenerations.set(cwd, abortController);
       setGeneratingContext(true);
-      try {
-        logger.debug(`Scanning git changes in directory: ${cwd}`);
-        const { changes, useStaged } = await getGitChanges(repo);
-        logger.debug(`Found ${changes.length} change file(s). Staged changes used: ${useStaged}`);
-        if (changes.length === 0) {
-          logger.debug('No changes to process. Exiting.');
-          window.showInformationMessage('No changes found to commit.');
-          return;
-        }
 
-        // Re-running the command while the input box still holds the previous
-        // suggestion means the user rejected it, so feed it back as a negative
-        // example along with the instruction that produced it.
-        const userMessage = repo.inputBox.value;
-        const { userContext, rejectedMessage } = resolveRegeneration(cwd, userMessage);
+      logger.debug(`Scanning git changes in directory: ${cwd}`);
+      const { changes, useStaged } = await getGitChanges(repo);
+      logger.debug(`Found ${changes.length} change file(s). Staged changes used: ${useStaged}`);
+      if (changes.length === 0) {
+        logger.debug('No changes to process. Exiting.');
+        window.showInformationMessage('No changes found to commit.');
+        return;
+      }
 
-        await window.withProgress(
-          {
-            location: ProgressLocation.SourceControl,
-            title: 'Generating commit message with Pi...',
-            cancellable: true,
-          },
-          (_progress, token) => {
-            token.onCancellationRequested(() => controller.abort());
-            return generateAndApply(repo, changes, useStaged, userContext, rejectedMessage, controller.signal);
-          },
-        );
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          throw error;
-        }
+      // Re-running the command while the input box still holds the previous
+      // suggestion means the user rejected it, so feed it back as a negative
+      // example along with the instruction that produced it.
+      const userMessage = repo.inputBox.value;
+      const { userContext, rejectedMessage } = resolveRegeneration(cwd, userMessage);
+
+      await window.withProgress(
+        {
+          location: ProgressLocation.SourceControl,
+          title: 'Generating commit message with Pi...',
+          cancellable: true,
+        },
+        (_progress, token) => {
+          token.onCancellationRequested(() => abortController.abort());
+          return generateAndApply(repo, changes, useStaged, userContext, rejectedMessage, abortController.signal);
+        },
+      );
+    } catch (error) {
+      if (controller?.signal.aborted) {
         logger.info('Commit message generation cancelled.');
         window.showInformationMessage('Commit message generation cancelled.');
-      } finally {
+      } else {
+        reportError('Failed to generate commit message', error);
+      }
+    } finally {
+      if (controller) {
         activeGenerations.delete(cwd);
         setGeneratingContext(activeGenerations.size > 0);
       }
-    } catch (error) {
-      reportError('Failed to generate commit message', error);
     }
   });
 

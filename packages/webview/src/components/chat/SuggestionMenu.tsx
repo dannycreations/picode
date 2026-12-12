@@ -1,12 +1,10 @@
 import { cn } from 'cn';
 import { useEffect, useRef } from 'react';
 
-import { standardizePath } from '@pi-code/shared/utilities/common';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 
 import type { ReactElement, ReactNode } from 'react';
 import type { CommandItem } from '@pi-code/shared/core/protocol';
-import type { CommitTagItem } from '@pi-code/webview/components/chat/helpers/mention';
 
 interface SuggestionMenuProps<T> {
   readonly items: readonly T[];
@@ -16,7 +14,7 @@ interface SuggestionMenuProps<T> {
   readonly renderItem: (item: T, isSelected: boolean) => ReactNode;
 }
 
-const SuggestionMenu = <T,>({ items, selectedIndex, onSelect, onHover, renderItem }: SuggestionMenuProps<T>): ReactElement | null => {
+export const SuggestionMenu = <T,>({ items, selectedIndex, onSelect, onHover, renderItem }: SuggestionMenuProps<T>): ReactElement | null => {
   const listRef = useRef<HTMLDivElement>(null);
   // Mouse hovers must not scroll the list. Otherwise the row that slides under
   // the stationary cursor re-fires mouseenter and the selection creeps.
@@ -119,42 +117,3 @@ export const CommandMenu = ({ commands, selectedIndex, onSelect, onHover }: Comm
     />
   );
 };
-
-interface MentionMenuProps {
-  readonly items: readonly string[];
-  readonly selectedIndex: number;
-  readonly onSelect: (path: string) => void;
-  readonly onHover: (index: number) => void;
-}
-
-export const MentionMenu = ({ items, selectedIndex, onSelect, onHover }: MentionMenuProps) => (
-  <SuggestionMenu<string>
-    items={items}
-    selectedIndex={selectedIndex}
-    onSelect={onSelect}
-    onHover={onHover}
-    renderItem={(path) => <span className={cn('truncate font-mono text-xs')}>{standardizePath(path)}</span>}
-  />
-);
-
-interface CommitMenuProps {
-  readonly items: readonly CommitTagItem[];
-  readonly selectedIndex: number;
-  readonly onSelect: (item: CommitTagItem) => void;
-  readonly onHover: (index: number) => void;
-}
-
-export const CommitMenu = ({ items, selectedIndex, onSelect, onHover }: CommitMenuProps) => (
-  <SuggestionMenu<CommitTagItem>
-    items={items}
-    selectedIndex={selectedIndex}
-    onSelect={onSelect}
-    onHover={onHover}
-    renderItem={(item, isSelected) => (
-      <>
-        <div className="truncate font-semibold text-xs">{item.label}</div>
-        <div className={cn('truncate text-xs', isSelected ? 'opacity-80' : 'text-vscode-descriptionForeground')}>{item.description}</div>
-      </>
-    )}
-  />
-);

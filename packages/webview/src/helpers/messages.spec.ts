@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { hasVisibleOutput, hasVisibleText } from '@pi-code/shared/utilities/common';
 import {
   appendAssistantDelta,
   buildChatRenderModel,
   deliverQueuedReplies,
   groupToolMessages,
-  messageVisibility,
   patchReplyQueue,
   patchToolRow,
   resolveApproval,
@@ -15,7 +15,7 @@ import {
 } from '@pi-code/webview/helpers/messages';
 import { buildToolSections } from '@pi-code/webview/utilities/tool';
 
-import type { ApiRequestChatMessage, ChatMessage, ToolChatMessage, ToolName } from '@pi-code/shared/core/types';
+import type { ApiRequestChatMessage, AssistantChatMessage, ChatMessage, ToolChatMessage, ToolName } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
 const SENDERS = ['user', 'assistant', 'tool', 'error', 'checkpoint', 'api_request'] as const;
@@ -36,9 +36,9 @@ function createToolMessage(id: string, toolName: ToolName, overrides: Partial<Ch
   return createMessage({ id, sender: 'tool', toolName, toolStatus: 'completed', ...overrides });
 }
 
-const isRenderable = (message: ChatMessage): boolean => messageVisibility(message).renderable;
+const isRenderable = (message: ChatMessage): boolean => message.sender !== 'assistant' || hasVisibleOutput(message as AssistantChatMessage);
 
-describe('messageVisibility', () => {
+describe('message visibility', () => {
   it('should render update_todo as its own row in the chat body', () => {
     expect(isRenderable(createMessage({ sender: 'tool', text: 'update_todo', toolName: 'update_todo' }))).toBe(true);
     expect(isRenderable(createMessage({ sender: 'tool', text: 'read_file', toolName: 'read_file' }))).toBe(true);
@@ -157,8 +157,8 @@ describe('appendAssistantDelta', () => {
     const messages = [createMessage({ id: 'a1', sender: 'assistant', text: '' })];
     const result = appendAssistantDelta(messages, 'Hello', undefined);
 
-    expect(messageVisibility(result[0]).hasText).toBe(true);
-    expect(messageVisibility(result[0]).hasReasoning).toBe(false);
+    expect(hasVisibleText((result[0] as AssistantChatMessage).text)).toBe(true);
+    expect(hasVisibleText((result[0] as AssistantChatMessage).reasoning)).toBe(false);
   });
 });
 

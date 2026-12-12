@@ -1,25 +1,23 @@
-import { ArrowLeft, Folder } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Folder, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { HistoryCard } from '@pi-code/webview/components/history/HistoryCard';
 import { HistoryFilter } from '@pi-code/webview/components/history/HistoryFilter';
-import { HistoryPagination } from '@pi-code/webview/components/history/HistoryPagination';
-import { HistorySelection } from '@pi-code/webview/components/history/HistorySelection';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
+import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { Dispatch, FC, SetStateAction } from 'react';
-import type { HistoryItem, HistoryScope } from '@pi-code/shared/core/protocol';
+import type { HistoryItem } from '@pi-code/shared/core/protocol';
 import type { UseHistoryFilterReturn } from '@pi-code/webview/components/history/hooks/useHistoryFilter';
+
+const PAGE_BUTTON_CLASS = 'icon-button disabled:opacity-40 disabled:pointer-events-none transition-colors';
 
 interface HistoryViewProps {
   readonly filter: UseHistoryFilterReturn;
   readonly onSelectTask: (item: HistoryItem) => void;
   readonly onDone: () => void;
-  readonly onDeleteTasks: (paths: string[]) => void;
-  readonly scope: HistoryScope;
-  readonly setScope: (scope: HistoryScope) => void;
   readonly onViewRaw: (path: string) => void;
   readonly onExport: (item: HistoryItem) => void;
   readonly isSelectionMode: boolean;
@@ -32,9 +30,6 @@ export const HistoryView: FC<HistoryViewProps> = ({
   filter,
   onSelectTask,
   onDone,
-  onDeleteTasks,
-  scope,
-  setScope,
   onViewRaw,
   onExport,
   isSelectionMode,
@@ -42,6 +37,7 @@ export const HistoryView: FC<HistoryViewProps> = ({
   selectedPaths,
   setSelectedPaths,
 }) => {
+  const deleteSessions = useChatStore((state) => state.deleteSessions);
   const [deleteConfirmPaths, setDeleteConfirmPaths] = useState<string[] | null>(null);
 
   const { searchQuery, setSearchQuery, sortBy, setSortBy, currentPage, setCurrentPage, totalPages, filteredHistory, paginatedItems } = filter;
@@ -70,7 +66,7 @@ export const HistoryView: FC<HistoryViewProps> = ({
 
   const handleConfirmDelete = (): void => {
     if (deleteConfirmPaths) {
-      onDeleteTasks(deleteConfirmPaths);
+      deleteSessions(deleteConfirmPaths);
       const deletedPathsSet = new Set(deleteConfirmPaths);
       setSelectedPaths((prev) => prev.filter((p) => !deletedPathsSet.has(p)));
       if (deleteConfirmPaths.length > 1) {
@@ -99,8 +95,6 @@ export const HistoryView: FC<HistoryViewProps> = ({
       <HistoryFilter
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        scope={scope}
-        onScopeChange={setScope}
         sortBy={sortBy}
         onSortChange={setSortBy}
         isSelectionMode={isSelectionMode}
@@ -109,16 +103,35 @@ export const HistoryView: FC<HistoryViewProps> = ({
 
       {/* Selection Bar */}
       <Accordion open={isSelectionMode} className="shrink-0">
-        <HistorySelection
-          selectedCount={selectedPaths.length}
-          isAllPageSelected={isAllPageSelected}
-          onSelectAll={handleSelectAllPage}
-          onCancel={() => {
-            setSelectedPaths([]);
-            setIsSelectionMode(false);
-          }}
-          onDeleteSelected={() => setDeleteConfirmPaths(selectedPaths)}
-        />
+        <div className="px-4 py-2 bg-vscode-infoBackground/20 border-b border-vscode-panel-border/30 flex items-center justify-between text-xs shrink-0">
+          <div className="flex items-center gap-2">
+            <button onClick={handleSelectAllPage} className="text-button text-vscode-textLink-foreground hover:underline font-medium">
+              {isAllPageSelected ? 'Deselect Page' : 'Select Page'}
+            </button>
+            <span className="text-vscode-descriptionForeground">|</span>
+            <span className="text-vscode-foreground font-medium">{selectedPaths.length} selected</span>
+          </div>
+
+          <div className="flex gap-1.5">
+            <button
+              onClick={() => {
+                setSelectedPaths([]);
+                setIsSelectionMode(false);
+              }}
+              className="px-2 py-1 bg-transparent hover:bg-vscode-list-hoverBackground border border-vscode-panel-border/50 rounded cursor-pointer text-vscode-foreground font-medium text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={selectedPaths.length === 0}
+              onClick={() => setDeleteConfirmPaths(selectedPaths)}
+              className="px-2 py-1 bg-vscode-errorForeground/90 hover:bg-vscode-errorForeground text-white border-none rounded cursor-pointer font-medium text-xs flex items-center gap-1 disabled:opacity-50 disabled:pointer-events-none"
+            >
+              <Trash2 size={12} />
+              Delete Selected
+            </button>
+          </div>
+        </div>
       </Accordion>
 
       {/* List Container */}
@@ -146,7 +159,25 @@ export const HistoryView: FC<HistoryViewProps> = ({
       </div>
 
       {/* Pagination Bar */}
-      <HistoryPagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+      {totalPages > 1 && (
+        <div className="px-4 pt-2 pb-3.5 border-t border-vscode-panel-border/40 bg-vscode-editor-background/20 flex items-center justify-between shrink-0 select-none">
+          <Tooltip content="Previous page">
+            <button disabled={currentPage === 1} onClick={() => setCurrentPage(currentPage - 1)} className={PAGE_BUTTON_CLASS}>
+              <ChevronLeft size={16} />
+            </button>
+          </Tooltip>
+
+          <span className="text-muted">
+            Page {currentPage} of {totalPages}
+          </span>
+
+          <Tooltip content="Next page">
+            <button disabled={currentPage === totalPages} onClick={() => setCurrentPage(currentPage + 1)} className={PAGE_BUTTON_CLASS}>
+              <ChevronRight size={16} />
+            </button>
+          </Tooltip>
+        </div>
+      )}
 
       {/* Confirmation Dialog */}
       <ConfirmDialog

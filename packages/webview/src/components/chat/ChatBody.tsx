@@ -8,7 +8,6 @@ import { ToolMessage } from '@pi-code/webview/components/chat/messages/ToolMessa
 import { QueueMessage, UserMessage } from '@pi-code/webview/components/chat/messages/UserMessage';
 import { TodoBody } from '@pi-code/webview/components/chat/TodoView';
 
-import type { CommandItem } from '@pi-code/shared/core/protocol';
 import type { Attachment, ChatMessage } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
@@ -16,25 +15,23 @@ import type { SearchContext } from '@pi-code/webview/components/shared/Highlight
 interface ChatBodyProps {
   readonly message: ChatMessage;
   readonly oldTodos?: readonly TodoItem[];
-  readonly commands: readonly CommandItem[];
   readonly search?: SearchContext;
   readonly onRespondTool: (msgId: string, approved: boolean) => void;
   readonly onAnswerQuestion: (questionId: string, text: string, attachments?: Attachment[]) => void;
-  readonly onCopyToInput: (text: string) => void;
 }
 
-export const ChatBody = memo<ChatBodyProps>(({ message, oldTodos, commands, search, onRespondTool, onAnswerQuestion, onCopyToInput }) => {
+export const ChatBody = memo<ChatBodyProps>(({ message, oldTodos, search, onRespondTool, onAnswerQuestion }) => {
   const content = (() => {
     switch (message.sender) {
       case 'user':
-        return <UserMessage message={message} commands={commands} search={search} />;
+        return <UserMessage message={message} search={search} />;
       case 'queue':
-        return <QueueMessage message={message} commands={commands} search={search} />;
+        return <QueueMessage message={message} search={search} />;
       case 'assistant':
         return <AssistantMessage message={message} search={search} />;
       case 'tool':
         if (message.toolName === 'ask_question') {
-          return <QuestionMessage message={message} search={search} onAnswerQuestion={onAnswerQuestion} onCopyToInput={onCopyToInput} />;
+          return <QuestionMessage message={message} search={search} onAnswerQuestion={onAnswerQuestion} />;
         }
         if (message.toolName === 'update_todo' && message.toolStatus !== 'denied') {
           return <TodoBody oldTodos={oldTodos ?? []} newTodos={message.todos ?? []} timestamp={message.timestamp} />;

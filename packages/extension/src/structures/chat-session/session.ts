@@ -19,23 +19,13 @@ function toContentParts(content: string | readonly MessageContentPart[]): readon
 }
 
 function joinThinking(parts: readonly MessageContentPart[]): string {
-  let text = '';
-  let hasText = false;
-  for (const part of parts) {
-    if (part.type !== 'thinking') continue;
-    text = hasText ? `${text}\n${part.thinking}` : part.thinking;
-    hasText = true;
-  }
-  return text;
+  return parts.flatMap((part) => (part.type === 'thinking' ? [part.thinking] : [])).join('\n');
 }
 
 function collectImageAttachments(parts: readonly MessageContentPart[]): Attachment[] {
-  const attachments: Attachment[] = [];
-  for (const part of parts) {
-    if (part.type !== 'image') continue;
-    attachments.push({ kind: 'image' as const, dataUrl: toBase64DataUrl(part.data, part.mimeType) });
-  }
-  return attachments;
+  return parts.flatMap((part): Attachment[] =>
+    part.type === 'image' ? [{ kind: 'image', dataUrl: toBase64DataUrl(part.data, part.mimeType) }] : [],
+  );
 }
 
 export function convertSessionEntries(entries: readonly SessionEntry[]): ChatMessage[] {

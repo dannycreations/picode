@@ -34,7 +34,6 @@ import type {
   HistoryScope,
   ModelItem,
   ModelSelection,
-  SubagentEvent,
   WebviewToExtensionMessage,
   WorkspaceFolderItem,
 } from '@pi-code/shared/core/protocol';
@@ -481,15 +480,9 @@ export const useChatStore = create<ChatState>((set, get) => {
       const { toolCallId, event } = msg.payload;
       // An event for a sub-agent that is no longer on screen has nowhere to go.
       if (get().subagent?.toolCallId !== toolCallId) return;
-      applyToScope(event, 'subagent');
+      (messageHandlers[event.type] as ExtensionMessageHandler<typeof event.type>)(event, 'subagent');
     },
   };
-
-  // Routes an event to the transcript the scope points at.
-  function applyToScope(event: SubagentEvent, scope: TaskScope): void {
-    const handler = messageHandlers[event.type] as ExtensionMessageHandler<typeof event.type>;
-    handler(event, scope);
-  }
 
   return {
     activeTask: null,

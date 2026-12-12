@@ -8,7 +8,7 @@ describe('tool call aborts', () => {
     const abort = createToolAbort('call-1', run.signal);
 
     expect(abort.signal.aborted).toBe(false);
-    expect(abortToolCall('call-1')).toBe(true);
+    abortToolCall('call-1');
     expect(abort.signal.aborted).toBe(true);
     expect(abort.cancelled).toBe(true);
     expect(run.signal.aborted).toBe(false);
@@ -41,13 +41,14 @@ describe('tool call aborts', () => {
   });
 
   it('ignores a call that is not running', () => {
-    expect(abortToolCall('missing')).toBe(false);
+    abortToolCall('missing');
   });
 
   it('releases the call once the tool is done with it', () => {
     const abort = createToolAbort('call-4');
     abort.dispose();
 
-    expect(abortToolCall('call-4')).toBe(false);
+    abortToolCall('call-4');
+    expect(abort.signal.aborted).toBe(false);
   });
 });

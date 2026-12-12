@@ -137,7 +137,9 @@ export class Runtime {
       // A sub-agent takes one message, so the files a mention points at ride
       // along with it instead of travelling as a separate hidden message.
       const mentioned = mentionContent ? `${text}\n\n${mentionContent}` : text;
-      const content = [{ type: 'text' as const, text: withTextAttachments(mentioned, attachments) }, ...parseAttachments(attachments)];
+      const blocks = textAttachmentBlocks(attachments);
+      const withAttachments = blocks.length > 0 ? [mentioned, ...blocks].join('\n\n') : mentioned;
+      const content = [{ type: 'text' as const, text: withAttachments }, ...parseAttachments(attachments)];
       await session.sendUserMessage(content, { deliverAs: 'steer' });
     } catch (err) {
       this.messenger.postError(err);
@@ -310,7 +312,6 @@ export class Runtime {
     this.taskGeneration++;
     const wasRunning = this.session?.isStreaming ?? false;
 
-    this.cleanupPending();
     this.replyQueue.clear();
 
     const session = this.session;
@@ -324,6 +325,8 @@ export class Runtime {
       } finally {
         this.cleanupSession(session);
       }
+    } else {
+      this.cleanupPending();
     }
 
     // Aborting an idle session emits no events, so a cancel that lands before
@@ -533,12 +536,6 @@ export class Runtime {
     cancelAllQuestions();
     cancelAllApprovals();
   }
-}
-
-function withTextAttachments(text: string, attachments: readonly Attachment[] | undefined): string {
-  const blocks = textAttachmentBlocks(attachments);
-  if (blocks.length === 0) return text;
-  return [text, ...blocks].join('\n\n');
 }
 
 const SUBAGENT_READY_TIMEOUT_MS = 15_000;
