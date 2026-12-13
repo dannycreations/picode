@@ -144,10 +144,6 @@ describe('refreshModelCatalog', () => {
 });
 
 describe('streamHistory', () => {
-  // One workspace directory per session, so discovery has to list far more
-  // directories than fit in the first batch. The count stays above the
-  // 24-directory discovery batch, so a regression to listing everything
-  // before the first yield fails the read-count assertion below.
   const WORKSPACE_COUNT = 30;
 
   let agentDir = '';
@@ -156,7 +152,9 @@ describe('streamHistory', () => {
   beforeEach(async () => {
     hoisted.readDirectory.mockImplementation(async (uri: { fsPath: string }) => {
       const dirents = await readdir(uri.fsPath, { withFileTypes: true });
-      return dirents.map((dirent): [string, number] => [dirent.name, dirent.isDirectory() ? 2 : dirent.isFile() ? 1 : 64]);
+      return dirents
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((dirent): [string, number] => [dirent.name, dirent.isDirectory() ? 2 : dirent.isFile() ? 1 : 64]);
     });
     // The file number stands in for mtime so newest-first ordering inside a
     // batch is deterministic regardless of filesystem timestamp resolution.
@@ -170,7 +168,7 @@ describe('streamHistory', () => {
     process.env['PI_CODING_AGENT_DIR'] = agentDir;
 
     for (let index = 0; index < WORKSPACE_COUNT; index++) {
-      const dir = join(agentDir, 'sessions', `--ws-${index}--`);
+      const dir = join(agentDir, 'sessions', `--ws-${String(index).padStart(2, '0')}--`);
       await mkdir(dir, { recursive: true });
       await writeFile(
         join(dir, `session-${index}.jsonl`),
@@ -189,26 +187,30 @@ describe('streamHistory', () => {
     await rm(agentDir, { recursive: true, force: true });
   });
 
-  it('yields its first chunk before every workspace directory has been listed', async () => {
+  it('yields the globally newest chunk first, then gradually older chunks', async () => {
     const history = streamHistory('C:/workspace', 'all');
 
     const first = await history.next();
     if (first.done) throw new Error('streamHistory yielded no chunk');
     const firstItems = first.value;
     expect(firstItems.length).toBeGreaterThan(0);
-    // Newest-first inside the first batch, by the fabricated mtimes.
+    // The newest session overall is in the last listing batch, so it leads
+    // the first chunk instead of arriving only once the stream has drained.
+    // Listing and stating every file up front is what makes that possible;
+    // the expensive preview reads still stream in afterwards.
+    expect(firstItems[0]?.id).toBe(`id-${WORKSPACE_COUNT - 1}`);
     const timestamps = firstItems.map((item) => item.timestamp);
     expect(timestamps).toEqual([...timestamps].sort((a, b) => b - a));
 
-    const readsAtFirstChunk = hoisted.readDirectory.mock.calls.length;
-    const remaining: string[] = [];
+    const ids = firstItems.map((item) => item.id);
     for await (const chunk of history) {
-      remaining.push(...chunk.map((item) => item.id));
+      ids.push(...chunk.map((item) => item.id));
     }
 
+    // The whole stream is one newest-to-oldest sequence across chunk and
+    // listing-batch boundaries, so each new chunk only appends older items.
+    expect(ids).toEqual(Array.from({ length: WORKSPACE_COUNT }, (_, index) => `id-${WORKSPACE_COUNT - 1 - index}`));
     // One root listing plus one per workspace directory is the full drain.
     expect(hoisted.readDirectory.mock.calls.length).toBe(WORKSPACE_COUNT + 1);
-    expect(readsAtFirstChunk).toBeLessThan(WORKSPACE_COUNT + 1);
-    expect(new Set([...firstItems.map((item) => item.id), ...remaining]).size).toBe(WORKSPACE_COUNT);
   });
 });

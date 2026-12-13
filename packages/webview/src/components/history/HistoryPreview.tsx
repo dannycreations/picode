@@ -17,9 +17,6 @@ export const HistoryPreview: FC<HistoryPreviewProps> = ({ history, onSelectTask,
   const deleteSessions = useChatStore((state) => state.deleteSessions);
   const [deleteConfirmPath, setDeleteConfirmPath] = useState<string | null>(null);
 
-  // History streams in batches that are newest-first only within each batch,
-  // so arrival order is not recency order. Sort a copy here; the memoized
-  // history identity keeps this from re-running on unrelated renders.
   const recentTasks = useMemo(() => [...history].sort((a, b) => b.timestamp - a.timestamp).slice(0, 3), [history]);
 
   return (
