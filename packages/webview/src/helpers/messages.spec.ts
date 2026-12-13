@@ -570,24 +570,16 @@ describe('patchToolRow', () => {
       files: [{ path: 'a.ts', content: 'a' }],
     });
 
-    const patched = patchToolRow(rows, 't1', undefined, () => ({ diff: '+changed' }));
+    const patched = patchToolRow(rows, 't1', () => ({ diff: '+changed' }));
 
     expect(asTool(patched[0]).diff).toBe('+changed');
     expect(asTool(patched[0]).toolSections).toHaveLength(1);
   });
 
-  it('leaves the transcript alone for a sub-agent event with no row of its own', () => {
+  it('leaves the transcript alone when the row does not exist', () => {
     const rows = upsertToolRow([], 't1', { text: 'read_file', toolName: 'read_file', toolStatus: 'running' });
 
-    const patched = patchToolRow(rows, 'other', true, () => ({ diff: 'x' }));
-
-    expect(patched).toBe(rows);
-  });
-
-  it('leaves the transcript alone when the row does not exist at all', () => {
-    const rows = upsertToolRow([], 't1', { text: 'read_file', toolName: 'read_file', toolStatus: 'running' });
-
-    const patched = patchToolRow(rows, 'other', undefined, () => ({ diff: 'x' }));
+    const patched = patchToolRow(rows, 'other', () => ({ diff: 'x' }));
 
     expect(patched).toBe(rows);
   });

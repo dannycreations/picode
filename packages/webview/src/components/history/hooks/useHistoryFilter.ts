@@ -17,6 +17,10 @@ export interface UseHistoryFilterReturn {
   readonly totalPages: number;
   readonly filteredHistory: HistoryItem[];
   readonly paginatedItems: HistoryItem[];
+  readonly isSelectionMode: boolean;
+  readonly setIsSelectionMode: Dispatch<SetStateAction<boolean>>;
+  readonly selectedPaths: string[];
+  readonly setSelectedPaths: Dispatch<SetStateAction<string[]>>;
   readonly reset: () => void;
 }
 
@@ -24,6 +28,10 @@ export const useHistoryFilter = (history: HistoryItem[], itemsPerPage: number): 
   const [searchQuery, setSearchQueryState] = useState('');
   const [sortBy, setSortByState] = useState<SortOption>('newest');
   const [currentPage, setCurrentPage] = useState(1);
+  // Selection lives with the filter so it survives switching to a task and
+  // back, and `reset` clears it together with the rest of the list state.
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
 
   // Changing the query or sort restarts pagination in the setter itself, so
   // no effect has to chase the state after the fact.
@@ -66,6 +74,8 @@ export const useHistoryFilter = (history: HistoryItem[], itemsPerPage: number): 
     setSearchQuery('');
     setSortBy('newest');
     setCurrentPage(1);
+    setIsSelectionMode(false);
+    setSelectedPaths([]);
   }, []);
 
   const paginatedItems = useMemo(() => {
@@ -83,6 +93,10 @@ export const useHistoryFilter = (history: HistoryItem[], itemsPerPage: number): 
     totalPages,
     filteredHistory,
     paginatedItems,
+    isSelectionMode,
+    setIsSelectionMode,
+    selectedPaths,
+    setSelectedPaths,
     reset,
   };
 };

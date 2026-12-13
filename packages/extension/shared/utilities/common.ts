@@ -1,4 +1,5 @@
-import type { AssistantChatMessage, ChatMessage } from '@pi-code/shared/core/types';
+import type { AssistantChatMessage, ChatMessage, ReadFileSection, ToolStatus } from '@pi-code/shared/core/types';
+import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
 export const BYTES_PER_KILOBYTE = 1024;
 export const DEFAULT_CONTEXT_LIMIT = 200_000;
@@ -120,4 +121,41 @@ export function elapsedSeconds(start: number, end: number = Date.now()): number 
 
 export function remainingSeconds(deadline: number, now: number = Date.now()): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
+}
+
+export interface ToolResultFields {
+  readonly toolStatus: ToolStatus;
+  readonly exitCode?: number | null;
+  readonly diff?: string;
+  readonly duration?: number;
+  readonly todos?: TodoItem[];
+  readonly files?: ReadonlyArray<ReadFileSection>;
+  readonly subtitle?: string;
+  readonly errorMessage?: string;
+}
+
+export function toolResultFields(input: {
+  readonly cancelled?: boolean;
+  readonly isError?: boolean;
+  readonly diff?: string;
+  readonly resultText?: string;
+  readonly duration?: number;
+  readonly todos?: TodoItem[];
+  readonly files?: ReadonlyArray<ReadFileSection>;
+  readonly subtitle?: string;
+  readonly exitCode?: number | null;
+  readonly priorExitCode?: number | null;
+  readonly startedAt: number;
+  readonly finishedAt: number;
+}): ToolResultFields {
+  return {
+    toolStatus: input.cancelled ? 'cancelled' : input.isError ? 'denied' : 'completed',
+    exitCode: input.exitCode ?? input.priorExitCode,
+    diff: input.diff ?? input.resultText,
+    duration: input.duration ?? elapsedSeconds(input.startedAt, input.finishedAt),
+    todos: input.todos,
+    files: input.files,
+    subtitle: input.subtitle,
+    errorMessage: input.isError ? (input.resultText ?? '') : undefined,
+  };
 }

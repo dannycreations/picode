@@ -78,7 +78,7 @@ export class Runtime {
 
       const subagentEvent = toSubagentEvent(message);
       if (subagentEvent) {
-        this.messenger.post({ type: 'subagent_event', payload: { toolCallId, event: subagentEvent } });
+        this.messenger.postSubagent(toolCallId, subagentEvent);
       }
     });
 

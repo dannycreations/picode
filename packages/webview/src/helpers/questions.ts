@@ -1,25 +1,8 @@
-import type { ToolArguments, ToolChatMessage } from '@pi-code/shared/core/types';
-
-interface QuestionData {
-  readonly question: string;
-  readonly suggestions: string[];
-}
+import type { ToolChatMessage } from '@pi-code/shared/core/types';
 
 interface RawQuestionArgs {
   readonly question?: unknown;
   readonly follow_up?: unknown;
-}
-
-export function parseQuestionData(toolArgs?: ToolArguments): QuestionData | undefined {
-  const parsed = toolArgs as RawQuestionArgs | undefined;
-  if (!parsed || typeof parsed.question !== 'string') return undefined;
-
-  const followUp = Array.isArray(parsed.follow_up) ? parsed.follow_up : [];
-  const suggestions = followUp
-    .map((item) => (typeof item === 'string' ? item : ((item as { text?: unknown })?.text ?? '')))
-    .filter((text): text is string => typeof text === 'string' && text.trim() !== '');
-
-  return { question: parsed.question, suggestions };
 }
 
 interface QuestionView {
@@ -29,10 +12,18 @@ interface QuestionView {
 }
 
 export function getQuestionView(message: ToolChatMessage): QuestionView {
-  const data = parseQuestionData(message.toolArgs);
+  const parsed = message.toolArgs as RawQuestionArgs | undefined;
+  const question = typeof parsed?.question === 'string' ? parsed.question : undefined;
+  const suggestions =
+    question === undefined
+      ? []
+      : (Array.isArray(parsed?.follow_up) ? parsed.follow_up : [])
+          .map((item) => (typeof item === 'string' ? item : ((item as { text?: unknown })?.text ?? '')))
+          .filter((text): text is string => typeof text === 'string' && text.trim() !== '');
+
   return {
-    question: data?.question ?? message.text,
-    suggestions: data?.suggestions ?? [],
+    question: question ?? message.text,
+    suggestions,
     answer: message.toolStatus === 'denied' ? '' : (message.diff ?? ''),
   };
 }

@@ -162,9 +162,6 @@ interface UseCommandProps extends ComposerProps {
   readonly commands: readonly CommandItem[];
 }
 
-const applyCommandInsertion = (text: string, _caret: number, command: CommandItem): { readonly text: string; readonly caret: number } =>
-  applyCommand(text, command.name);
-
 export const useChatCommand = ({ commands, value, setValue, textareaRef }: UseCommandProps): UseSuggestionReturn<CommandItem> => {
   const resolveItems = useCallback((query: string) => matchCommands(commands, query), [commands]);
 
@@ -173,7 +170,7 @@ export const useChatCommand = ({ commands, value, setValue, textareaRef }: UseCo
     setValue,
     textareaRef,
     readQuery: readCommandQuery,
-    applyInsertion: applyCommandInsertion,
+    applyInsertion: (text, _caret, command) => applyCommand(text, command.name),
     resolveItems,
   });
 };
@@ -216,9 +213,6 @@ export const useChatMention = ({ value, setValue, textareaRef }: ComposerProps):
   return suggestion;
 };
 
-const applyTagInsertion = (text: string, caret: number, item: CommitTagItem): { readonly text: string; readonly caret: number } =>
-  applyTag(text, caret, item.value);
-
 export const useChatTag = ({ value, setValue, textareaRef }: ComposerProps): UseSuggestionReturn<CommitTagItem> => {
   const commitResults = useChatStore((state) => state.commitResults);
 
@@ -231,7 +225,7 @@ export const useChatTag = ({ value, setValue, textareaRef }: ComposerProps): Use
     setValue,
     textareaRef,
     readQuery: readTagQuery,
-    applyInsertion: applyTagInsertion,
+    applyInsertion: (text, caret, item) => applyTag(text, caret, item.value),
     resolveItems,
   });
 

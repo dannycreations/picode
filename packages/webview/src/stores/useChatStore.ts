@@ -3,13 +3,12 @@ import { create } from 'zustand';
 import { DEFAULT_APP_ID } from '@pi-code/shared/core/constants';
 import { logger } from '@pi-code/shared/core/logger';
 import { findModel, HISTORY_SCOPES } from '@pi-code/shared/core/protocol';
-import { elapsedSeconds } from '@pi-code/shared/utilities/common';
+import { toolResultFields } from '@pi-code/shared/utilities/common';
 import {
   appendAssistantDelta,
   appendCommandOutput,
   appendNotice,
   deliverQueuedReplies,
-  ignoreUnknownSubagent,
   insertRow,
   patchLastAssistant,
   patchReplyQueue,
@@ -292,25 +291,25 @@ export const useChatStore = create<ChatState>((set, get) => {
       });
     },
     tool_execution_start: (msg, scope) => {
-      const { id, tool_name, arguments: toolArgs, subagent } = msg.payload;
+      const { id, tool_name, arguments: toolArgs } = msg.payload;
       set((state) =>
         patchScope(state, scope, {
           running: true,
-          task: (task) =>
-            // A sub-agent's own tool calls belong to the row the parent
-            // sub-agent call already opened, so they never create a row of
-            // their own.
-            ignoreUnknownSubagent(task.messages, subagent, id)
-              ? task
-              : { ...task, messages: upsertToolRow(task.messages, id, { text: tool_name, toolName: tool_name, toolArgs, toolStatus: 'running' }) },
+          // The row lands in the scope's own task. For the sub-agent scope
+          // patchScope is a no-op until the pane is open, so a sub-agent's
+          // tool calls never leak into the delegating task.
+          task: (task) => ({
+            ...task,
+            messages: upsertToolRow(task.messages, id, { text: tool_name, toolName: tool_name, toolArgs, toolStatus: 'running' }),
+          }),
         }),
       );
     },
     tool_execution_update: (msg, scope) => {
-      const { id, result, subagent, subtitle } = msg.payload;
+      const { id, result, subtitle } = msg.payload;
       set((state) =>
         patchTask(state, scope, (task) => {
-          const messages = patchToolRow(task.messages, id, subagent, (target) => {
+          const messages = patchToolRow(task.messages, id, (target) => {
             // A command reports its output in pieces that belong together, so
             // they pile up on the row instead of replacing each other.
             if (target.toolName === 'execute_command') {
@@ -326,25 +325,25 @@ export const useChatStore = create<ChatState>((set, get) => {
       );
     },
     tool_execution_end: (msg, scope) => {
-      const { id, result, diff, duration, todos, files, is_error, exit_code, cancelled, subagent, subtitle } = msg.payload;
+      const { id, result, diff, duration, todos, files, is_error, exit_code, cancelled, subtitle } = msg.payload;
       set((state) =>
         patchTask(state, scope, (task) => {
-          const messages = patchToolRow(task.messages, id, subagent, (target) => {
-            // A tool that measures its own work owns the numbers, and the
-            // transcript replay path trusts the same two fields. Only tools that
-            // report nothing fall back to what the row can work out itself.
-            const elapsed = elapsedSeconds(target.timestamp);
-            return {
+          const messages = patchToolRow(task.messages, id, (target) =>
+            toolResultFields({
+              cancelled,
+              isError: is_error,
+              diff,
+              resultText: result,
+              duration,
               todos,
               files,
-              // A call the user stopped is neither a denial nor a failure.
-              toolStatus: cancelled ? ('cancelled' as const) : is_error ? ('denied' as const) : ('completed' as const),
-              exitCode: exit_code,
-              diff: diff ?? result,
-              duration: duration ?? elapsed,
               subtitle,
-            };
-          });
+              exitCode: exit_code,
+              priorExitCode: target.exitCode,
+              startedAt: target.timestamp,
+              finishedAt: Date.now(),
+            }),
+          );
           return messages === task.messages ? task : { ...task, messages };
         }),
       );

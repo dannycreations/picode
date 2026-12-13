@@ -4,21 +4,20 @@ import { Pi } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { findModel } from '@pi-code/shared/core/protocol';
-import { countOccurrences, resolveContextLimit } from '@pi-code/shared/utilities/common';
+import { resolveContextLimit } from '@pi-code/shared/utilities/common';
 import { ChatAction } from '@pi-code/webview/components/chat/ChatAction';
 import { ChatBody } from '@pi-code/webview/components/chat/ChatBody';
 import { ChatFooter } from '@pi-code/webview/components/chat/ChatFooter';
 import { ChatHeader, ChatSearchBar } from '@pi-code/webview/components/chat/ChatHeader';
 import { ChatInput } from '@pi-code/webview/components/chat/ChatInput';
-import { getMessageSearchText, resolveActiveMatch } from '@pi-code/webview/components/chat/helpers/search';
 import { useChatActions } from '@pi-code/webview/components/chat/hooks/useChatActions';
+import { useChatSearch } from '@pi-code/webview/components/chat/hooks/useChatSearch';
 import { WorkspacePicker } from '@pi-code/webview/components/chat/WorkspacePicker';
 import { HistoryPreview } from '@pi-code/webview/components/history/HistoryPreview';
 import { HistoryView } from '@pi-code/webview/components/history/HistoryView';
 import { useHistoryFilter } from '@pi-code/webview/components/history/hooks/useHistoryFilter';
 import { SettingsView } from '@pi-code/webview/components/setting/SettingsView';
 import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
-import { SEARCH_HIT_ACTIVE_CLASS } from '@pi-code/webview/components/shared/Highlight';
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { buildChatRenderModel } from '@pi-code/webview/helpers/messages';
@@ -28,7 +27,6 @@ import { setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useCh
 import type { FC } from 'react';
 import type { HistoryItem } from '@pi-code/shared/core/protocol';
 import type { Attachment, ChatMessage } from '@pi-code/shared/core/types';
-import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
 
 // Rough per-sender heights for the virtualizer's first estimate; measured row
 // sizes replace them once rows mount.
@@ -73,8 +71,6 @@ export const ChatView: FC = () => {
   // The history list's filter and selection state live here (not inside
   // HistoryView) so they survive the view switching to a task and back.
   const historyFilter = useHistoryFilter(pastTasks, 6);
-  const [isHistorySelectionMode, setIsHistorySelectionMode] = useState(false);
-  const [historySelectedPaths, setHistorySelectedPaths] = useState<string[]>([]);
 
   const activeTask = useChatStore((state) => state.activeTask);
   const subagent = useChatStore((state) => state.subagent);
@@ -150,108 +146,14 @@ export const ChatView: FC = () => {
 
   const handleHistoryDone = useCallback(() => {
     resetHistoryFilter();
-    setIsHistorySelectionMode(false);
-    setHistorySelectedPaths([]);
     useChatStore.setState({ scope: 'current', view: 'chat' });
     taskFromHistoryRef.current = false;
-  }, [resetHistoryFilter, setIsHistorySelectionMode, setHistorySelectedPaths]);
+  }, [resetHistoryFilter]);
 
   // Closing settings returns to the history list when it was opened from there
   // (state preserved); otherwise it returns to the chat.
   const handleSettingsDone = useCallback(() => {
     useChatStore.setState({ view: useChatStore.getState().openedSettingsFromHistory ? 'history' : 'chat' });
-  }, []);
-
-  // In-chat text search: count matches per message so we can show a total, jump
-  // between them, and tell each renderer which occurrence to emphasize.
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  // The match the user navigated to, tagged with the query it belongs to. The
-  // effective match is derived from it below, so matches streaming in (or a
-  // shrinking transcript) never need an effect to resync navigation state.
-  const [matchSelection, setMatchSelection] = useState({ query: '', index: -1 });
-
-  const { matchCounts, totalMatches, globalOffsets } = useMemo(() => {
-    if (!searchQuery) return { matchCounts: [] as number[], totalMatches: 0, globalOffsets: [] as number[] };
-    const counts = renderItems.map((message) => countOccurrences(getMessageSearchText(message), searchQuery));
-    const offsets: number[] = [];
-    let total = 0;
-    for (const count of counts) {
-      offsets.push(total);
-      total += count;
-    }
-    return { matchCounts: counts, totalMatches: total, globalOffsets: offsets };
-  }, [renderItems, searchQuery]);
-
-  const activeMatch = resolveActiveMatch(matchSelection, searchQuery, totalMatches);
-
-  // Per-row search context, built once per search state rather than inside the
-  // virtualizer map. A fresh object literal per row would give every visible
-  // ChatBody a new identity each render and defeat its memo.
-  const isSearching = searchOpen && searchQuery !== '';
-  // The context of a row has to survive a re-render so the memoised chat body
-  // can keep the row it already drew. Each entry carries the query, the offset
-  // and the active index it was built for, so an entry left over from an
-  // earlier search is rebuilt rather than reused.
-  const searchContextCache = useRef(new Map<string, SearchContext>());
-
-  const searchContexts = useMemo(() => {
-    if (!isSearching) return [];
-
-    const cache = searchContextCache.current;
-    const contexts: SearchContext[] = [];
-    const live = new Set<string>();
-    for (let index = 0; index < renderItems.length; index++) {
-      const message = renderItems[index];
-      live.add(message.id);
-      const globalOffset = globalOffsets[index];
-      // Only the row that holds the active match carries the global index.
-      // Every other row resolves to "no active match" either way, so giving
-      // it -1 keeps its context stable across a navigation and lets the
-      // memoised row keep the one it already drew.
-      const activeIndex = activeMatch >= globalOffset && activeMatch < globalOffset + matchCounts[index] ? activeMatch : -1;
-      const cached = cache.get(message.id);
-      if (cached && cached.query === searchQuery && cached.globalOffset === globalOffset && cached.activeIndex === activeIndex) {
-        contexts.push(cached);
-        continue;
-      }
-      const context: SearchContext = { query: searchQuery, globalOffset, activeIndex };
-      cache.set(message.id, context);
-      contexts.push(context);
-    }
-    // Rows that left the transcript leave the cache with them, so the cache
-    // never holds more than the transcript it describes.
-    for (const id of cache.keys()) {
-      if (!live.has(id)) cache.delete(id);
-    }
-    return contexts;
-  }, [isSearching, searchQuery, renderItems, globalOffsets, matchCounts, activeMatch]);
-
-  // The row that holds the active match. The contexts already carry the global
-  // index of the match they hold, so the row falls out of them. Resolving it
-  // here keeps the scroll effect below tied to the row rather than to the match
-  // counts, which change on every streamed token.
-  const activeMatchRow = useMemo(
-    () => (activeMatch < 0 ? -1 : searchContexts.findIndex((context) => context.activeIndex === activeMatch)),
-    [searchContexts, activeMatch],
-  );
-
-  const goToMatch = useCallback(
-    (direction: 1 | -1) => {
-      if (totalMatches === 0) {
-        setMatchSelection({ query: searchQuery, index: -1 });
-        return;
-      }
-      const base = activeMatch < 0 ? 0 : activeMatch;
-      setMatchSelection({ query: searchQuery, index: (base + direction + totalMatches) % totalMatches });
-    },
-    [activeMatch, searchQuery, totalMatches],
-  );
-
-  const closeSearch = useCallback(() => {
-    setSearchOpen(false);
-    setSearchQuery('');
-    setMatchSelection({ query: '', index: -1 });
   }, []);
 
   // The virtualizer keys its measurements on the identity of these two
@@ -270,21 +172,11 @@ export const ChatView: FC = () => {
     overscan: 8,
   });
 
-  useEffect(() => {
-    if (activeMatchRow < 0) return;
-
-    let innerRaf = 0;
-    const outerRaf = requestAnimationFrame(() => {
-      virtualizer.scrollToIndex(activeMatchRow, { align: 'center' });
-      innerRaf = requestAnimationFrame(() => {
-        document.querySelector(`.${SEARCH_HIT_ACTIVE_CLASS}`)?.scrollIntoView({ block: 'center', inline: 'nearest' });
-      });
-    });
-    return () => {
-      cancelAnimationFrame(outerRaf);
-      if (innerRaf) cancelAnimationFrame(innerRaf);
-    };
-  }, [activeMatchRow, virtualizer]);
+  const scrollToRow = useCallback((index: number) => virtualizer.scrollToIndex(index, { align: 'center' }), [virtualizer]);
+  const { searchOpen, openSearch, closeSearch, searchQuery, setSearchQuery, totalMatches, activeMatch, searchContexts, goToMatch } = useChatSearch(
+    renderItems,
+    scrollToRow,
+  );
 
   const loadSession = useCallback(
     (item: HistoryItem) => {
@@ -320,14 +212,6 @@ export const ChatView: FC = () => {
   const handleViewRawActive = useCallback((): void => {
     viewRaw(activeTask?.path);
   }, [activeTask?.path, viewRaw]);
-
-  const handleSearchOpen = useCallback((): void => {
-    setSearchOpen(true);
-  }, []);
-
-  const handleCancelDelete = useCallback((): void => {
-    setShowDeleteActiveConfirm(false);
-  }, []);
 
   const handleConfirmDelete = useCallback((): void => {
     handleDeleteActiveTask();
@@ -379,17 +263,7 @@ export const ChatView: FC = () => {
   if (view === 'history') {
     return (
       <div className="view-container">
-        <HistoryView
-          filter={historyFilter}
-          onSelectTask={loadSession}
-          onDone={handleHistoryDone}
-          onViewRaw={viewRaw}
-          onExport={exportSession}
-          isSelectionMode={isHistorySelectionMode}
-          setIsSelectionMode={setIsHistorySelectionMode}
-          selectedPaths={historySelectedPaths}
-          setSelectedPaths={setHistorySelectedPaths}
-        />
+        <HistoryView filter={historyFilter} onSelectTask={loadSession} onDone={handleHistoryDone} onViewRaw={viewRaw} onExport={exportSession} />
       </div>
     );
   }
@@ -437,7 +311,7 @@ export const ChatView: FC = () => {
             isArchived={displayedTask.isArchived}
             archiveDisabled={displayedIsRunning || !displayedTask.path}
             deleteDisabled={displayedIsRunning}
-            onSearchOpen={handleSearchOpen}
+            onSearchOpen={openSearch}
           />
         )
       ) : (
@@ -561,7 +435,7 @@ export const ChatView: FC = () => {
         title={DELETE_TASK_TITLE}
         description={DELETE_TASK_DESCRIPTION}
         onConfirm={handleConfirmDelete}
-        onCancel={handleCancelDelete}
+        onCancel={() => setShowDeleteActiveConfirm(false)}
       />
     </div>
   );

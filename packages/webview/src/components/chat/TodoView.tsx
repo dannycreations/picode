@@ -4,10 +4,33 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
-import { getScrollIndex, getVisibleTodos } from '@pi-code/webview/utilities/todo';
 
 import type { FC } from 'react';
 import type { TodoItem, TodoStatus } from '@pi-code/shared/utilities/todo';
+
+export function getScrollIndex(todos: readonly TodoItem[]): number {
+  const inProgressIdx = todos.findIndex((todo) => todo.status === 'active');
+  if (inProgressIdx !== -1) return inProgressIdx;
+  return todos.findIndex((todo) => todo.status !== 'closed');
+}
+
+export function getVisibleTodos(oldTodos: readonly TodoItem[], newTodos: readonly TodoItem[]): readonly TodoItem[] {
+  if (oldTodos.length === 0) return newTodos;
+
+  const previousStatusByContent = new Map<string, TodoItem['status']>();
+  for (const todo of oldTodos) {
+    if (!previousStatusByContent.has(todo.content)) previousStatusByContent.set(todo.content, todo.status);
+  }
+
+  const changed: TodoItem[] = [];
+  for (const todo of newTodos) {
+    if (todo.status !== 'closed' && todo.status !== 'active') continue;
+    const previous = previousStatusByContent.get(todo.content);
+    if (previous !== todo.status) changed.push(todo);
+  }
+
+  return changed.length > 0 ? changed : newTodos;
+}
 
 interface TodoHeaderProps {
   readonly todos: TodoItem[];

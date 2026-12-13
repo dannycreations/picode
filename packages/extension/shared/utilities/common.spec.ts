@@ -11,6 +11,7 @@ import {
   resolveContextLimit,
   splitOnOccurrences,
   standardizePath,
+  toolResultFields,
 } from '@pi-code/shared/utilities/common';
 
 import type { ChatMessage } from '@pi-code/shared/core/types';
@@ -198,5 +199,40 @@ describe('hasVisibleOutput', () => {
 
   it('accepts reasoning on its own', () => {
     expect(hasVisibleOutput({ id: 'a', sender: 'assistant', text: '', timestamp: 1, reasoning: 'thinking' })).toBe(true);
+  });
+});
+
+describe('toolResultFields', () => {
+  const base = { startedAt: 1_000, finishedAt: 4_000 };
+
+  it('maps a cancelled call to cancelled even when it also reports an error', () => {
+    expect(toolResultFields({ ...base, cancelled: true, isError: true })).toMatchObject({ toolStatus: 'cancelled' });
+  });
+
+  it('maps an errored call to denied and carries the result text as the error', () => {
+    expect(toolResultFields({ ...base, isError: true, resultText: 'boom' })).toMatchObject({
+      toolStatus: 'denied',
+      errorMessage: 'boom',
+    });
+  });
+
+  it('falls back to the result text and the measured elapsed time', () => {
+    expect(toolResultFields({ ...base, resultText: 'done' })).toMatchObject({
+      toolStatus: 'completed',
+      diff: 'done',
+      duration: 3,
+    });
+  });
+
+  it('prefers tool-reported diff, duration, and exit code', () => {
+    expect(toolResultFields({ ...base, diff: 'patch', resultText: 'done', duration: 42, exitCode: 2, priorExitCode: 1 })).toMatchObject({
+      diff: 'patch',
+      duration: 42,
+      exitCode: 2,
+    });
+  });
+
+  it('keeps the prior exit code when the result reports none', () => {
+    expect(toolResultFields({ ...base, priorExitCode: 7 }).exitCode).toBe(7);
   });
 });

@@ -33,11 +33,6 @@ describe('toBase64DataUrl', () => {
     expect(url).toBe('data:image/webp;base64,AAAA');
     expect(parseBase64DataUrl(url)).toEqual({ mimeType: 'image/webp', data: 'AAAA' });
   });
-
-  it('falls back to png when the mime type is missing', () => {
-    expect(toBase64DataUrl('AAAA')).toBe('data:image/png;base64,AAAA');
-    expect(toBase64DataUrl('AAAA', '')).toBe('data:image/png;base64,AAAA');
-  });
 });
 
 describe('extensionForMimeType', () => {

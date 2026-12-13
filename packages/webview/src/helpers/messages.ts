@@ -163,12 +163,6 @@ function todoListOf(message: ChatMessage): TodoItem[] | undefined {
   return message.sender === 'tool' && message.toolName === 'update_todo' ? message.todos : undefined;
 }
 
-// Sub-agent events can arrive before the webview has rendered the parent tool
-// row. Callers use this to skip such updates instead of creating orphan rows.
-export function ignoreUnknownSubagent(messages: ReadonlyArray<ChatMessage>, subagent: boolean | undefined, id: string): boolean {
-  return subagent === true && !messages.some((message) => message.id === id);
-}
-
 function completeRunningTurn(message: ChatMessage): ChatMessage {
   return (message.sender === 'api_request' || message.sender === 'assistant') && message.toolStatus === 'running'
     ? { ...message, toolStatus: 'completed' as const }
@@ -292,12 +286,12 @@ export function resolveApproval(messages: ChatMessage[], msgId: string, approved
   // Resolving an approval changes the status, and patchToolRow rebuilds the
   // precomputed sections so a stale approve/deny section cannot linger.
   if (!approved) {
-    return patchToolRow(messages, msgId, undefined, () => ({ toolStatus: 'denied', pausedAt: undefined }));
+    return patchToolRow(messages, msgId, () => ({ toolStatus: 'denied', pausedAt: undefined }));
   }
 
   const target = messages.find((message) => message.id === msgId);
   const timestamp = target?.sender === 'tool' && target.pausedAt !== undefined ? target.timestamp + (Date.now() - target.pausedAt) : Date.now();
-  return patchToolRow(messages, msgId, undefined, () => ({ toolStatus: 'running', timestamp, pausedAt: undefined }));
+  return patchToolRow(messages, msgId, () => ({ toolStatus: 'running', timestamp, pausedAt: undefined }));
 }
 
 export function patchLastAssistant(messages: ChatMessage[], patch: (message: AssistantChatMessage) => Partial<AssistantChatMessage>): ChatMessage[] {
@@ -342,28 +336,17 @@ export function upsertToolRow(messages: ChatMessage[], id: string, patch: Partia
   return next;
 }
 
-export function patchToolRow(
-  messages: ChatMessage[],
-  id: string,
-  subagent: boolean | undefined,
-  patch: (target: ToolChatMessage) => Partial<ToolChatMessage>,
-): ChatMessage[] {
+export function patchToolRow(messages: ChatMessage[], id: string, patch: (target: ToolChatMessage) => Partial<ToolChatMessage>): ChatMessage[] {
   let next: ChatMessage[] | null = null;
-  let found = false;
 
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
-    if (message.id !== id) continue;
-    found = true;
-    if (message.sender !== 'tool') continue;
+    if (message.id !== id || message.sender !== 'tool') continue;
     const patched = { ...message, ...patch(message) };
     if (next === null) next = messages.slice();
     next[index] = { ...patched, toolSections: buildToolSections(patched) };
   }
 
-  // A sub-agent event for a row the webview never showed has nothing to
-  // update, and creating one would leave an orphan row behind.
-  if (!found && subagent === true) return messages;
   return next ?? messages;
 }
 

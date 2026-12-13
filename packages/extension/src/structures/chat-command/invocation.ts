@@ -11,8 +11,8 @@ import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
 import type { AgentSession, PromptTemplate, ResourceLoader, Skill } from '@earendil-works/pi-coding-agent';
 import type { CommandItem } from '@pi-code/shared/core/protocol';
 
-export const SKILL_COMMAND_PREFIX = '/skill:';
-export const PROMPT_COMMAND_PREFIX = '/prompt:';
+const SKILL_COMMAND_PREFIX = '/skill:';
+const PROMPT_COMMAND_PREFIX = '/prompt:';
 const SKILL_CONTENT_TYPE = 'skill_content';
 const PROMPT_CONTENT_TYPE = 'prompt_content';
 

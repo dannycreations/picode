@@ -1,11 +1,10 @@
 import { cn } from 'cn';
-import { ChevronUp, Lightbulb, MessageCircle } from 'lucide-react';
+import { Lightbulb, MessageCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { hasVisibleText } from '@pi-code/shared/utilities/common';
 import { Markdown } from '@pi-code/webview/components/chat/markdown/Markdown';
-import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
-import { Accordion } from '@pi-code/webview/components/shared/Accordion';
+import { CollapsibleTextBlock, MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
 import { locateOccurrences, SearchableText } from '@pi-code/webview/components/shared/Highlight';
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 
@@ -44,21 +43,15 @@ export const AssistantMessage: FC<AssistantMessageProps> = ({ message, search })
   return (
     <div className="group flex flex-col gap-1.5">
       {hasReasoning && (
-        <div className={cn('flex flex-col', hasText && 'mb-2')}>
-          <MessageHeader
-            icon={message.toolStatus === 'running' && !hasText ? <Spinner /> : <Lightbulb size={14} className="text-vscode-focusBorder shrink-0" />}
-            title="Thinking"
-            timestamp={message.timestamp}
-            onClick={() => setIsReasoningExpanded(!isReasoningExpanded)}
-          >
-            <ChevronUp size={14} className={cn('transition-transform duration-200', !showReasoning && 'rotate-180')} />
-          </MessageHeader>
-          <Accordion open={showReasoning}>
-            <div className="ml-6 border-l border-vscode-descriptionForeground/20 pl-4 pb-1 text-muted whitespace-pre-wrap break-words leading-relaxed select-text max-h-60 overflow-y-auto">
-              <SearchableText text={reasoning} search={search} />
-            </div>
-          </Accordion>
-        </div>
+        <CollapsibleTextBlock
+          className={cn('flex flex-col', hasText && 'mb-2')}
+          icon={message.toolStatus === 'running' && !hasText ? <Spinner /> : <Lightbulb size={14} className="text-vscode-focusBorder shrink-0" />}
+          title="Thinking"
+          timestamp={message.timestamp}
+          open={showReasoning}
+          onToggle={() => setIsReasoningExpanded(!isReasoningExpanded)}
+          body={<SearchableText text={reasoning} search={search} />}
+        />
       )}
 
       {hasText && (

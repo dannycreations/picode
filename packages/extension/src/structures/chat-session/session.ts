@@ -3,7 +3,7 @@ import { calculateContextTokens, getLastAssistantUsage, getLatestCompactionEntry
 
 import { toBase64DataUrl } from '@pi-code/extension/utilities/codec';
 import { logger } from '@pi-code/shared/core/logger';
-import { elapsedSeconds, findReplaceableFailedRequest, resolveContextLimit } from '@pi-code/shared/utilities/common';
+import { findReplaceableFailedRequest, resolveContextLimit, toolResultFields } from '@pi-code/shared/utilities/common';
 import { parseTextAttachment } from '@pi-code/shared/utilities/markdown';
 
 import type { ImageContent, TextContent, ThinkingContent, ToolCall, Usage } from '@earendil-works/pi-ai';
@@ -135,9 +135,13 @@ function appendMessage(
         text: msg.command,
         toolName: 'execute_command',
         toolArgs: { command: msg.command },
-        toolStatus: msg.cancelled ? 'denied' : 'completed',
-        diff: msg.output,
-        duration: 0,
+        ...toolResultFields({
+          cancelled: msg.cancelled,
+          resultText: msg.output,
+          duration: 0,
+          startedAt: timestamp,
+          finishedAt: timestamp,
+        }),
         timestamp,
       });
       break;
@@ -228,18 +232,22 @@ function patchToolCall(
   const resultText = contentText(msg.content);
   const details = msg.details as ToolResultDetails;
 
-  const duration = elapsedSeconds(existing.timestamp, timestamp);
-
   result[index] = {
     ...existing,
-    toolStatus: details?.cancelled ? 'cancelled' : msg.isError ? 'denied' : 'completed',
-    exitCode: details?.exitCode ?? existing.exitCode,
-    diff: details?.diff || resultText,
-    todos: details?.todos,
-    files: details?.files,
-    duration: details?.duration !== undefined ? details.duration : duration,
-    errorMessage: msg.isError ? resultText : existing.errorMessage,
-    subtitle: details?.subtitle,
+    ...toolResultFields({
+      cancelled: details?.cancelled,
+      isError: msg.isError,
+      diff: details?.diff,
+      resultText,
+      duration: details?.duration,
+      todos: details?.todos,
+      files: details?.files,
+      subtitle: details?.subtitle,
+      exitCode: details?.exitCode,
+      priorExitCode: existing.exitCode,
+      startedAt: existing.timestamp,
+      finishedAt: timestamp,
+    }),
   };
 }
 

@@ -26,7 +26,7 @@ function readOpeningFence(line: string): Fence | null {
   return { char: marker[0], length: marker.length, language: match[3] };
 }
 
-export function findFencedBlock(raw: string, anchored: boolean): FencedBlock | null {
+function findFencedBlock(raw: string, anchored: boolean): FencedBlock | null {
   const lines = raw.split('\n');
 
   let start: number;

@@ -26,7 +26,7 @@ describe('Messenger', () => {
     const messenger = new Messenger(webview);
 
     messenger.post({ type: 'stream_delta', payload: { text: 'task text' } });
-    messenger.post({ type: 'subagent_event', payload: { toolCallId: 'call-1', event: { type: 'stream_delta', payload: { text: 'sub text' } } } });
+    messenger.postSubagent('call-1', { type: 'stream_delta', payload: { text: 'sub text' } });
 
     await wait(40);
 

@@ -6,16 +6,16 @@ import TextareaAutosize from 'react-textarea-autosize';
 import { logger } from '@pi-code/shared/core/logger';
 import { defaultSettingValue } from '@pi-code/shared/core/settings';
 import { standardizePath } from '@pi-code/shared/utilities/common';
-import { classifyFileByContent, getFileExtension } from '@pi-code/webview/components/chat/helpers/attachment';
+import { classifyFileByContent } from '@pi-code/webview/components/chat/helpers/attachment';
 import { splitTokenSegments } from '@pi-code/webview/components/chat/helpers/highlight';
 import { useChatCommand, useChatMention, useChatTag } from '@pi-code/webview/components/chat/hooks/useSuggestion';
 import { CommandMenu, SuggestionMenu } from '@pi-code/webview/components/chat/SuggestionMenu';
-import { AttachmentThumb } from '@pi-code/webview/components/shared/AttachmentThumb';
+import { AttachmentRow } from '@pi-code/webview/components/shared/AttachmentThumb';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 import { readFileAsDataUrl } from '@pi-code/webview/utilities/common';
 
-import type { ChangeEvent, ClipboardEvent, FC, KeyboardEvent, RefObject } from 'react';
+import type { ChangeEvent, ClipboardEvent, KeyboardEvent, RefObject } from 'react';
 import type { Attachment } from '@pi-code/shared/core/types';
 import type { CommitTagItem } from '@pi-code/webview/components/chat/helpers/mention';
 import type { UseSuggestionReturn } from '@pi-code/webview/components/chat/hooks/useSuggestion';
@@ -30,30 +30,11 @@ interface ChatInputProps {
 
 type SuggestionController = Pick<UseSuggestionReturn<unknown>, 'handleKeyDown' | 'handleChange' | 'close' | 'syncCaret'>;
 
-const AttachmentsPreview: FC<{
-  readonly attachments: readonly Attachment[];
-  readonly onRemove: (index: number) => void;
-}> = ({ attachments, onRemove }) => {
-  if (attachments.length === 0) return null;
-
-  return (
-    <div className="flex flex-wrap gap-2 mb-2">
-      {attachments.map((attachment, idx) => (
-        <div key={idx} className="relative rounded overflow-hidden">
-          <AttachmentThumb {...attachment} />
-          <Tooltip content="Remove attachment">
-            <button
-              onClick={() => onRemove(idx)}
-              className="absolute top-0.5 right-0.5 w-3.5 h-3.5 bg-black/70 hover:bg-black text-white text-xs rounded-full flex items-center justify-center border-none cursor-pointer"
-            >
-              ×
-            </button>
-          </Tooltip>
-        </div>
-      ))}
-    </div>
-  );
-};
+function fileExtension(filename: string): string {
+  const lastDot = filename.lastIndexOf('.');
+  if (lastDot === -1 || lastDot === filename.length - 1) return '';
+  return filename.slice(lastDot + 1).toLowerCase();
+}
 
 export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, textareaRef, supportsImages }: ChatInputProps) => {
   const [isFocused, setIsFocused] = useState(false);
@@ -104,7 +85,7 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
   const attachTextFile = async (file: File): Promise<void> => {
     try {
       const content = await file.text();
-      pushAttachment({ kind: 'text', content, language: getFileExtension(file.name) || undefined });
+      pushAttachment({ kind: 'text', content, language: fileExtension(file.name) || undefined });
     } catch (err) {
       logger.error('Failed to attach text file:', err);
     }
@@ -199,8 +180,9 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
 
   return (
     <div className="relative flex flex-col px-3.5 pt-2 pb-1 outline-none w-full box-border bg-vscode-sideBar-background shrink-0">
-      <AttachmentsPreview
+      <AttachmentRow
         attachments={selectedAttachments}
+        className="mb-2"
         onRemove={(idx) => useChatStore.setState((state) => ({ inputAttachments: state.inputAttachments.filter((_, i) => i !== idx) }))}
       />
 

@@ -1,6 +1,6 @@
 import { uuidv7 } from '@earendil-works/pi-ai';
 
-import { liveSubagentForSession, SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
+import { SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { logger } from '@pi-code/shared/core/logger';
 import { isSubagentEvent } from '@pi-code/shared/core/protocol';
 import { resolveContextLimit } from '@pi-code/shared/utilities/common';
@@ -33,10 +33,6 @@ export function toolResultText(result: unknown): string {
   } catch {
     return String(result);
   }
-}
-
-function subagentMarker(session: AgentSession): true | undefined {
-  return liveSubagentForSession(session.sessionId) !== undefined ? true : undefined;
 }
 
 interface MappedEvent {
@@ -119,23 +115,18 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
         },
       });
 
-    // Only the tool cases need the owning sub-agent, and a session can emit
-    // thousands of streaming deltas per turn, so the lookup stays inside them.
     case 'tool_execution_start': {
-      const subagent = subagentMarker(session);
       return done({
         type: 'tool_execution_start',
         payload: {
           id: event.toolCallId,
           tool_name: event.toolName as ToolName,
           arguments: event.args,
-          subagent,
         },
       });
     }
 
     case 'tool_execution_update': {
-      const subagent = subagentMarker(session);
       const result = toolResultText(event.partialResult);
       const steps = (event.partialResult as { details?: { steps?: string } } | undefined)?.details?.steps;
       const subtitle =
@@ -148,12 +139,11 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
           : undefined;
       return done({
         type: 'tool_execution_update',
-        payload: { id: event.toolCallId, result, subagent, subtitle },
+        payload: { id: event.toolCallId, result, subtitle },
       });
     }
 
     case 'tool_execution_end': {
-      const subagent = subagentMarker(session);
       const toolResult = event.result as { details?: ToolResultDetails } | undefined;
       const details = toolResult?.details;
       return done({
@@ -169,7 +159,6 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
           exit_code: details?.exitCode,
           cancelled: details?.cancelled,
           is_error: event.isError,
-          subagent,
         },
       });
     }
@@ -193,13 +182,10 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
       });
     }
 
-    case 'compaction_start':
-      return done({ type: 'compaction_start' });
-
-    case 'compaction_end': {
-      const stats = createStats(session);
-      return stats ? done({ type: 'compaction_end', payload: stats }) : done(null);
-    }
+    // Compaction events are not mapped here: upstream compaction is disabled
+    // for every session this extension builds, and the one compaction path
+    // that remains (Runtime.runCompaction) posts its own start/end pair
+    // around session.compact(), which is what emits these events.
 
     default:
       logger.debug(`Ignoring unmapped agent session event: ${event.type}`);
@@ -207,26 +193,8 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
   }
 }
 
-function withoutSubagent<T extends { readonly subagent?: boolean }>(payload: T): Omit<T, 'subagent'> {
-  const { subagent: _subagent, ...rest } = payload;
-  return rest;
-}
-
 export function toSubagentEvent(message: ExtensionToWebviewMessage): SubagentEvent | null {
-  if (!isSubagentEvent(message)) return null;
-
-  // The sub-agent pane does not render the owning sub-agent, so the field is
-  // dropped from the three tool events that carry it.
-  switch (message.type) {
-    case 'tool_execution_start':
-      return { type: message.type, payload: withoutSubagent(message.payload) };
-    case 'tool_execution_update':
-      return { type: message.type, payload: withoutSubagent(message.payload) };
-    case 'tool_execution_end':
-      return { type: message.type, payload: withoutSubagent(message.payload) };
-    default:
-      return message;
-  }
+  return isSubagentEvent(message) ? message : null;
 }
 
 export function createStats(session: AgentSession): StatsData | undefined {

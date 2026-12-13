@@ -97,6 +97,51 @@ type ExecuteCommandReturn = AgentToolResult<{
   readonly tempFilePath?: string | null;
 }>;
 
+function killProcessTree(pid: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (process.platform === 'win32') {
+      const taskkill = join('C:\\Windows', 'System32', 'taskkill.exe');
+      let child;
+      try {
+        child = spawn(taskkill, ['/F', '/T', '/PID', String(pid)], {
+          stdio: 'ignore',
+          detached: true,
+          windowsHide: true,
+        });
+      } catch (err) {
+        logger.warn('Failed to spawn taskkill:', err);
+        resolve();
+        return;
+      }
+      let resolved = false;
+      const settleKill = () => {
+        if (resolved) return;
+        resolved = true;
+        clearTimeout(fallback);
+        resolve();
+      };
+      const fallback = setTimeout(settleKill, 5000);
+      child.once('error', (err) => {
+        logger.warn('taskkill failed:', err);
+        settleKill();
+      });
+      child.once('exit', settleKill);
+      child.once('close', settleKill);
+      return;
+    }
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // Process already dead.
+      }
+    }
+    resolve();
+  });
+}
+
 export const executeCommandTool = defineTool({
   name: 'execute_command' as ToolName,
   label: 'Execute Command',
@@ -112,7 +157,21 @@ export const executeCommandTool = defineTool({
     const retainedBytes = limits.maxBytes * 2;
     const effectiveTimeout = Math.min(params.timeout ?? DEFAULT_TIMEOUT_MS, readAppSettings().maxCommandTimeoutMs);
 
-    const executeCommand = async (res: (result: ExecuteCommandReturn) => void): Promise<void> => {
+    // The handlers below settle the run from process events, so completion
+    // travels through this deferred instead of a callback threaded through
+    // one large closure. A failure anywhere before `settle` resolves it
+    // becomes the same error result the executor wrapper used to produce.
+    let resolveDone: (result: ExecuteCommandReturn) => void = () => {};
+    const done = new Promise<ExecuteCommandReturn>((resolve) => {
+      resolveDone = resolve;
+    });
+    const failureResult = (err: unknown): ExecuteCommandReturn => ({
+      content: [{ type: 'text', text: `Command failed before execution: ${formatThrownValue(err)}` }],
+      details: { exitCode: null, signalCode: null, output: '', timedOut: false },
+      isError: true,
+    });
+
+    try {
       // A cwd that does not exist fails at spawn instead of silently running
       // the command in the workspace root.
       const resolvedCwd = typeof params.cwd === 'string' && params.cwd.trim() !== '' ? resolvePath(params.cwd, ctx.cwd) : ctx.cwd;
@@ -355,7 +414,7 @@ export const executeCommandTool = defineTool({
         }
 
         const finalText = modelText || `Command completed with no output. ${exitInfo}`;
-        res({
+        resolveDone({
           content: [{ type: 'text', text: finalText.trim() }],
           details: {
             exitCode,
@@ -369,49 +428,10 @@ export const executeCommandTool = defineTool({
         });
       };
 
-      const killProcessTreeAsync = (pid: number): Promise<void> => {
-        return new Promise<void>((resolve) => {
-          if (process.platform === 'win32') {
-            const taskkill = join('C:\\Windows', 'System32', 'taskkill.exe');
-            let child;
-            try {
-              child = spawn(taskkill, ['/F', '/T', '/PID', String(pid)], {
-                stdio: 'ignore',
-                detached: true,
-                windowsHide: true,
-              });
-            } catch (err) {
-              logger.warn('Failed to spawn taskkill:', err);
-              resolve();
-              return;
-            }
-            let resolved = false;
-            const settleKill = () => {
-              if (resolved) return;
-              resolved = true;
-              clearTimeout(fallback);
-              resolve();
-            };
-            const fallback = setTimeout(settleKill, 5000);
-            child.once('error', (err) => {
-              logger.warn('taskkill failed:', err);
-              settleKill();
-            });
-            child.once('exit', settleKill);
-            child.once('close', settleKill);
-            return;
-          }
-          try {
-            process.kill(-pid, 'SIGKILL');
-          } catch {
-            try {
-              process.kill(pid, 'SIGKILL');
-            } catch {
-              // Process already dead.
-            }
-          }
-          resolve();
-        });
+      // Every path that ends the run goes through settle, so a failure while
+      // finishing still resolves `done` instead of leaving the caller hanging.
+      const settle = (exitCode: number | null, signalCode: string | null): void => {
+        void finish(exitCode, signalCode).catch((err) => resolveDone(failureResult(err)));
       };
 
       const killCommand = async (): Promise<void> => {
@@ -420,7 +440,7 @@ export const executeCommandTool = defineTool({
           await new Promise<void>((resolve) => {
             cp.once('spawn', () => {
               if (cp.pid) {
-                void killProcessTreeAsync(cp.pid).then(resolve);
+                void killProcessTree(cp.pid).then(resolve);
               } else {
                 resolve();
               }
@@ -429,12 +449,12 @@ export const executeCommandTool = defineTool({
           return;
         }
         killing = true;
-        await killProcessTreeAsync(cp.pid);
+        await killProcessTree(cp.pid);
       };
 
       const armExitGrace = () => {
         if (exitGraceTimer) clearTimeout(exitGraceTimer);
-        exitGraceTimer = setTimeout(() => void finish(exitCode, exitSignal), EXIT_STDIO_GRACE_MS);
+        exitGraceTimer = setTimeout(() => settle(exitCode, exitSignal), EXIT_STDIO_GRACE_MS);
       };
 
       const attachOutput = (stream: Readable | null, decoder: StringDecoder, label: string): void => {
@@ -455,7 +475,7 @@ export const executeCommandTool = defineTool({
 
       cp.on('error', (err) => {
         appendOutput(`\nError spawning process: ${err.message}\n`);
-        void finish(1, null);
+        settle(1, null);
       });
 
       cp.once('exit', (code, sig) => {
@@ -466,7 +486,7 @@ export const executeCommandTool = defineTool({
       });
 
       cp.on('close', (code, sig) => {
-        void finish(code, sig);
+        settle(code, sig);
       });
 
       timeoutTimer = setTimeout(async () => {
@@ -476,25 +496,17 @@ export const executeCommandTool = defineTool({
 
       if (abort.signal.aborted) {
         await killCommand();
-        void finish(null, 'SIGABRT');
+        settle(null, 'SIGABRT');
       } else {
         onAbort = () => {
           void killCommand();
         };
         abort.signal.addEventListener('abort', onAbort, { once: true });
       }
-    };
 
-    try {
-      return await new Promise<ExecuteCommandReturn>((res) => {
-        void executeCommand(res).catch((err) => {
-          res({
-            content: [{ type: 'text', text: `Command failed before execution: ${formatThrownValue(err)}` }],
-            details: { exitCode: null, signalCode: null, output: '', timedOut: false },
-            isError: true,
-          });
-        });
-      });
+      return await done;
+    } catch (err) {
+      return failureResult(err);
     } finally {
       abort.dispose();
     }

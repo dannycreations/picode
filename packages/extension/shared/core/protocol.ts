@@ -136,8 +136,8 @@ export type ExtensionToWebviewMessage =
       type: 'tool_approval_request';
       payload: { id: string; tool_name: ToolName; arguments: ToolArguments; toolCallId?: string };
     }
-  | { type: 'tool_execution_start'; payload: { id: string; tool_name: ToolName; arguments: ToolArguments; subagent?: boolean } }
-  | { type: 'tool_execution_update'; payload: { id: string; result: string; subagent?: boolean; subtitle?: string } }
+  | { type: 'tool_execution_start'; payload: { id: string; tool_name: ToolName; arguments: ToolArguments } }
+  | { type: 'tool_execution_update'; payload: { id: string; result: string; subtitle?: string } }
   | {
       type: 'tool_execution_end';
       payload: {
@@ -150,7 +150,6 @@ export type ExtensionToWebviewMessage =
         exit_code?: number | null;
         cancelled?: boolean;
         files?: ReadonlyArray<ReadFileSection>;
-        subagent?: boolean;
         subtitle?: string;
       };
     }

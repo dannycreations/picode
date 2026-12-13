@@ -18,7 +18,6 @@ export function postToWebview(webview: Webview | null, message: ExtensionToWebvi
 interface CoalescedToolUpdate {
   chunks: string[];
   toolName?: string;
-  subagent?: boolean;
   subtitle?: string;
 }
 
@@ -43,12 +42,15 @@ export class Messenger {
       return;
     }
 
-    if (message.type === 'subagent_event') {
-      this.postEvent(`subagent:${message.payload.toolCallId}`, message.payload.event);
+    this.postEvent(MAIN_SCOPE, message);
+  }
+
+  public postSubagent(toolCallId: string, event: SubagentEvent): void {
+    if (this.isDisposed) {
       return;
     }
 
-    this.postEvent(MAIN_SCOPE, message);
+    this.postEvent(`subagent:${toolCallId}`, event);
   }
 
   private postEvent(scope: string, event: ExtensionToWebviewMessage | SubagentEvent): void {
@@ -72,7 +74,7 @@ export class Messenger {
     }
 
     if (event.type === 'tool_execution_update') {
-      const { id, result, subagent, subtitle } = event.payload;
+      const { id, result, subtitle } = event.payload;
       const entry = buffer.toolUpdates.get(id) ?? { chunks: [] };
       // A command reports its output in pieces that belong together, so they
       // pile up; every other tool reports one result that replaces the last.
@@ -82,7 +84,6 @@ export class Messenger {
         entry.chunks.length = 0;
         entry.chunks.push(result);
       }
-      entry.subagent = subagent ?? entry.subagent;
       entry.subtitle = subtitle ?? entry.subtitle;
       buffer.toolUpdates.set(id, entry);
       this.scheduleFlush();
@@ -164,7 +165,7 @@ export class Messenger {
           if (result || update.subtitle !== undefined) {
             this.emit(scope, {
               type: 'tool_execution_update',
-              payload: { id, result, subagent: update.subagent, subtitle: update.subtitle },
+              payload: { id, result, subtitle: update.subtitle },
             });
           }
           // Keep the tool name so later updates in the same tool call stay

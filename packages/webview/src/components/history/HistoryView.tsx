@@ -8,7 +8,7 @@ import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-c
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
-import type { Dispatch, FC, SetStateAction } from 'react';
+import type { FC } from 'react';
 import type { HistoryItem } from '@pi-code/shared/core/protocol';
 import type { UseHistoryFilterReturn } from '@pi-code/webview/components/history/hooks/useHistoryFilter';
 
@@ -20,27 +20,27 @@ interface HistoryViewProps {
   readonly onDone: () => void;
   readonly onViewRaw: (path: string) => void;
   readonly onExport: (item: HistoryItem) => void;
-  readonly isSelectionMode: boolean;
-  readonly setIsSelectionMode: Dispatch<SetStateAction<boolean>>;
-  readonly selectedPaths: string[];
-  readonly setSelectedPaths: Dispatch<SetStateAction<string[]>>;
 }
 
-export const HistoryView: FC<HistoryViewProps> = ({
-  filter,
-  onSelectTask,
-  onDone,
-  onViewRaw,
-  onExport,
-  isSelectionMode,
-  setIsSelectionMode,
-  selectedPaths,
-  setSelectedPaths,
-}) => {
+export const HistoryView: FC<HistoryViewProps> = ({ filter, onSelectTask, onDone, onViewRaw, onExport }) => {
   const deleteSessions = useChatStore((state) => state.deleteSessions);
   const [deleteConfirmPaths, setDeleteConfirmPaths] = useState<string[] | null>(null);
 
-  const { searchQuery, setSearchQuery, sortBy, setSortBy, currentPage, setCurrentPage, totalPages, filteredHistory, paginatedItems } = filter;
+  const {
+    searchQuery,
+    setSearchQuery,
+    sortBy,
+    setSortBy,
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    filteredHistory,
+    paginatedItems,
+    isSelectionMode,
+    setIsSelectionMode,
+    selectedPaths,
+    setSelectedPaths,
+  } = filter;
 
   const onToggleSelectionMode = (): void => setIsSelectionMode((prev) => !prev);
 

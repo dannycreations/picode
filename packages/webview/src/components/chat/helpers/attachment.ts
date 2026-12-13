@@ -33,9 +33,3 @@ export async function classifyFileByContent(file: File): Promise<'text' | 'image
   if (matchesAnyMagicNumber(prefix, IMAGE_MAGIC_NUMBERS)) return 'image';
   return 'unknown';
 }
-
-export function getFileExtension(filename: string): string {
-  const lastDot = filename.lastIndexOf('.');
-  if (lastDot === -1 || lastDot === filename.length - 1) return '';
-  return filename.slice(lastDot + 1).toLowerCase();
-}

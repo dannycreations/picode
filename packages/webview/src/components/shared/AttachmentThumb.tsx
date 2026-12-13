@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { FileTextIcon } from 'lucide-react';
 
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
@@ -28,14 +29,34 @@ export const AttachmentThumb: FC<Attachment> = (attachment) => {
   );
 };
 
-export const AttachmentRow: FC<{ readonly attachments: readonly Attachment[] | undefined }> = ({ attachments }) => {
+interface AttachmentRowProps {
+  readonly attachments: readonly Attachment[] | undefined;
+  readonly onRemove?: (index: number) => void;
+  readonly className?: string;
+}
+
+export const AttachmentRow: FC<AttachmentRowProps> = ({ attachments, onRemove, className }) => {
   if (!attachments || attachments.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap gap-2 mt-2 items-start">
-      {attachments.map((attachment, idx) => (
-        <AttachmentThumb key={idx} {...attachment} />
-      ))}
+    <div className={cn('flex flex-wrap gap-2 items-start', className ?? 'mt-2')}>
+      {attachments.map((attachment, idx) =>
+        onRemove ? (
+          <div key={idx} className="relative rounded overflow-hidden">
+            <AttachmentThumb {...attachment} />
+            <Tooltip content="Remove attachment">
+              <button
+                onClick={() => onRemove(idx)}
+                className="absolute top-0.5 right-0.5 w-3.5 h-3.5 bg-black/70 hover:bg-black text-white text-xs rounded-full flex items-center justify-center border-none cursor-pointer"
+              >
+                ×
+              </button>
+            </Tooltip>
+          </div>
+        ) : (
+          <AttachmentThumb key={idx} {...attachment} />
+        ),
+      )}
     </div>
   );
 };

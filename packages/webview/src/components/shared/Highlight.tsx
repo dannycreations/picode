@@ -1,7 +1,6 @@
 import { countOccurrences, splitOnOccurrences } from '@pi-code/shared/utilities/common';
 
 import type { FC } from 'react';
-import type { OccurrenceSegment } from '@pi-code/shared/utilities/common';
 
 export const SEARCH_HIT_CLASS = 'search-hit';
 export const SEARCH_HIT_ACTIVE_CLASS = 'search-hit-active';
@@ -31,15 +30,24 @@ export function locateOccurrences(text: string, search: SearchContext | undefine
   return { count, active: search ? localActiveIndex(search.globalOffset, count, search.activeIndex) : -1 };
 }
 
-interface HighlightProps {
+interface SearchableTextProps {
   readonly text: string;
-  readonly segments: ReadonlyArray<OccurrenceSegment>;
-  readonly activeOccurrence: number;
+  readonly search?: SearchContext;
 }
 
-const Highlight: FC<HighlightProps> = ({ text, segments, activeOccurrence }) => {
-  const first = segments[0];
-  if (segments.length === 1 && first.matchIndex === null) return <>{text}</>;
+export const SearchableText: FC<SearchableTextProps> = ({ text, search }) => {
+  // Most renders have no active search, and the split below is a full scan of
+  // the text, so return before doing any of it. Testing the search itself also
+  // narrows it, so the rest of this component needs no absent-value fallbacks.
+  if (!search?.query) return <>{text}</>;
+
+  // One scan feeds both the split and the count, so the text is not walked
+  // twice for every render pass while a search is open.
+  const segments = splitOnOccurrences(text, search.query);
+  const count = segments.filter((segment) => segment.matchIndex !== null).length;
+  const activeOccurrence = localActiveIndex(search.globalOffset, count, search.activeIndex);
+
+  if (segments.length === 1 && segments[0].matchIndex === null) return <>{text}</>;
 
   return (
     <>
@@ -57,23 +65,4 @@ const Highlight: FC<HighlightProps> = ({ text, segments, activeOccurrence }) => 
       )}
     </>
   );
-};
-
-interface SearchableTextProps {
-  readonly text: string;
-  readonly search?: SearchContext;
-}
-
-export const SearchableText: FC<SearchableTextProps> = ({ text, search }) => {
-  // Most renders have no active search, and the split below is a full scan of
-  // the text, so return before doing any of it. Testing the search itself also
-  // narrows it, so the rest of this component needs no absent-value fallbacks.
-  if (!search?.query) return <>{text}</>;
-
-  // One scan feeds both the split and the count, so the text is not walked
-  // twice for every render pass while a search is open.
-  const segments = splitOnOccurrences(text, search.query);
-  const count = segments.filter((segment) => segment.matchIndex !== null).length;
-
-  return <Highlight text={text} segments={segments} activeOccurrence={localActiveIndex(search.globalOffset, count, search.activeIndex)} />;
 };

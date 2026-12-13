@@ -3,7 +3,6 @@ import type { Attachment } from '@pi-code/shared/core/types';
 
 const BASE64_DATA_URL_PATTERN = /^data:([^;,]+)((?:;[^;,]+)*);base64,(.+)$/;
 
-const DEFAULT_MIME_TYPE = 'image/png';
 const DEFAULT_EXTENSION = 'png';
 
 const MIME_EXTENSION_OVERRIDES: Readonly<Record<string, string>> = {
@@ -24,8 +23,8 @@ export function parseBase64DataUrl(value: string): DataUrlParts | null {
   return { mimeType: match[1], data: match[3] };
 }
 
-export function toBase64DataUrl(data: string, mimeType?: string): string {
-  return `data:${mimeType || DEFAULT_MIME_TYPE};base64,${data}`;
+export function toBase64DataUrl(data: string, mimeType: string): string {
+  return `data:${mimeType};base64,${data}`;
 }
 
 export function extensionForMimeType(mimeType: string): string {

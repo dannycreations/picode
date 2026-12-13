@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   attachLiveSubagentSession,
@@ -8,7 +8,6 @@ import {
   unregisterLiveSubagent,
 } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { mapEvent, toolResultText, toSubagentEvent } from '@pi-code/extension/structures/agent-runtime/event';
-import { logger } from '@pi-code/shared/core/logger';
 
 describe('toolResultText', () => {
   it('passes a plain string result through unchanged', () => {
@@ -59,7 +58,7 @@ describe('mapEvent', () => {
       ...overrides,
     }) as any;
 
-  it('maps tool_execution_start event with subagent info if registered', () => {
+  it('maps tool_execution_start event', () => {
     const mockEvent = {
       type: 'tool_execution_start' as const,
       toolCallId: 'call-1',
@@ -67,31 +66,13 @@ describe('mapEvent', () => {
       args: { path: 'file.ts' },
     } as any;
 
-    // 1. Without subagent registration
-    const result1 = mapEvent(mockEvent, makeSession(), null);
-    expect(result1.message?.type).toBe('tool_execution_start');
-    expect((result1.message as any).payload).toEqual({
+    const result = mapEvent(mockEvent, makeSession(), null);
+    expect(result.message?.type).toBe('tool_execution_start');
+    expect((result.message as any).payload).toEqual({
       id: 'call-1',
       tool_name: 'read_file',
       arguments: { path: 'file.ts' },
-      subagent: undefined,
     });
-
-    // 2. With subagent registration
-    registerLiveSubagent('call-1', 'find files', 'find the leak');
-    attachLiveSubagentSession('call-1', { sessionId: 'test-session-123', dispose: () => {} } as any);
-    try {
-      const result2 = mapEvent(mockEvent, makeSession(), null);
-      expect(result2.message?.type).toBe('tool_execution_start');
-      expect((result2.message as any).payload).toEqual({
-        id: 'call-1',
-        tool_name: 'read_file',
-        arguments: { path: 'file.ts' },
-        subagent: true,
-      });
-    } finally {
-      unregisterLiveSubagent('call-1');
-    }
   });
 
   it('reports turn cost and clears the api request id on turn_end', () => {
@@ -155,36 +136,16 @@ describe('mapEvent', () => {
     }
   });
 
-  it('maps compaction start to a dedicated compaction start event', () => {
+  it('does not map compaction events; runCompaction owns them', () => {
     const start = mapEvent({ type: 'compaction_start', reason: 'threshold' } as any, makeSession(), 'api-req-3');
-    expect(start.message).toEqual({ type: 'compaction_start' });
-    expect(start.apiRequestId).toBe('api-req-3');
-  });
+    expect(start).toEqual({ message: null, apiRequestId: 'api-req-3' });
 
-  it('maps compaction end to a compaction end event with stats', () => {
     const end = mapEvent(
       { type: 'compaction_end', reason: 'threshold', result: undefined, aborted: false, willRetry: false } as any,
       makeSession(),
       'api-req-3',
     );
-    expect(end.message?.type).toBe('compaction_end');
-    expect(end.apiRequestId).toBe('api-req-3');
-  });
-
-  it('maps compaction end to null when stats creation fails', () => {
-    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
-    try {
-      const broken = makeSession({
-        getSessionStats: () => {
-          throw new Error('no stats');
-        },
-      });
-      const result = mapEvent({ type: 'compaction_end', reason: 'manual', result: undefined, aborted: false, willRetry: false } as any, broken, null);
-      expect(result).toEqual({ message: null, apiRequestId: null });
-      expect(logError).toHaveBeenCalled();
-    } finally {
-      logError.mockRestore();
-    }
+    expect(end).toEqual({ message: null, apiRequestId: 'api-req-3' });
   });
 
   it('drops unmapped events while preserving the api request id', () => {
@@ -224,7 +185,6 @@ describe('mapEvent', () => {
         files: [{ path: 'a.ts', content: '' }],
         subtitle: 'patched',
         is_error: true,
-        subagent: undefined,
       },
     });
   });
@@ -251,13 +211,10 @@ describe('mapEvent', () => {
 });
 
 describe('toSubagentEvent', () => {
-  it('drops the sub-agent label so the webview treats the row as its own', () => {
-    // The label makes the webview skip a row it has never seen, which is what
-    // keeps a sub-agent's tools out of the task that delegated the work. The
-    // sub-agent's own session has to show them, so the label cannot travel.
+  it('passes a tool event through unchanged', () => {
     const message = toSubagentEvent({
       type: 'tool_execution_start',
-      payload: { id: 'call-1', tool_name: 'read_file', arguments: { path: 'a.ts' }, subagent: true },
+      payload: { id: 'call-1', tool_name: 'read_file', arguments: { path: 'a.ts' } },
     });
 
     expect(message).toEqual({
@@ -271,7 +228,7 @@ describe('toSubagentEvent', () => {
     expect(toSubagentEvent({ type: 'history_data', payload: { scope: 'current', epoch: 1, items: [] } })).toBeNull();
   });
 
-  it('passes an event that carries no sub-agent label through unchanged', () => {
+  it('passes a stream event through unchanged', () => {
     const message = toSubagentEvent({ type: 'stream_delta', payload: { text: 'hello' } });
 
     expect(message).toEqual({ type: 'stream_delta', payload: { text: 'hello' } });

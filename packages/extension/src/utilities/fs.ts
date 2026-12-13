@@ -173,15 +173,10 @@ export async function checkReadableFile(path: string): Promise<ReadableFileCheck
 // oversized, non-file, and binary priors all yield '' (nothing to diff
 // against); other failures throw so the caller can report them.
 export async function readExistingText(path: string): Promise<string> {
-  try {
-    const fileStat = await stat(path);
-    if (!fileStat.isFile() || fileStat.size > MAX_FILE_SIZE_BYTES) return '';
-    const content = await readFile(path, 'utf8');
-    return content.includes('\0') ? '' : content;
-  } catch (err) {
-    if (isEnoent(err)) return '';
-    throw err;
-  }
+  const check = await checkReadableFile(path);
+  if (!check.ok) return '';
+  const content = await readFile(path, 'utf8');
+  return content.includes('\0') ? '' : content;
 }
 
 // Node reports missing paths with ENOENT; several callers treat that case as
