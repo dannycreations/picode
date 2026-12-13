@@ -9,10 +9,10 @@ export interface SubagentUsage {
   readonly turns: number;
   readonly tokensIn: number;
   readonly tokensOut: number;
-  readonly cost: number;
+  readonly totalCost: number;
 }
 
-export const ZERO_SUBAGENT_USAGE: SubagentUsage = Object.freeze({ turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 });
+export const ZERO_SUBAGENT_USAGE: SubagentUsage = Object.freeze({ turns: 0, tokensIn: 0, tokensOut: 0, totalCost: 0 });
 
 export interface LiveSubagent {
   readonly toolCallId: string;
@@ -107,7 +107,7 @@ export function recordSubagentUsage(sessionId: string, usage: SubagentUsage): vo
     turns: previous.turns + usage.turns,
     tokensIn: previous.tokensIn + usage.tokensIn,
     tokensOut: previous.tokensOut + usage.tokensOut,
-    cost: previous.cost + usage.cost,
+    totalCost: previous.totalCost + usage.totalCost,
   });
 }
 

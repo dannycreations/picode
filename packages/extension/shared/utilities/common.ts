@@ -1,4 +1,4 @@
-import type { AssistantChatMessage, ChatMessage, ReadFileSection, ToolStatus } from '@pi-code/shared/core/types';
+import type { AssistantChatMessage, ChatMessage, ReadFileSection, ToolResultDetails, ToolStatus } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
 
 export const BYTES_PER_KILOBYTE = 1024;
@@ -85,14 +85,14 @@ export function containsIgnoreCase(haystack: string, needle: string): boolean {
   return new RegExp(escapeRegExp(needle), 'i').test(haystack);
 }
 
-export interface OccurrenceSegment {
+interface OccurrenceSegment {
   readonly text: string;
   readonly matchIndex: number | null;
 }
 
-export function splitOnOccurrences(text: string, needle: string, caseSensitive = false): OccurrenceSegment[] {
+export function splitOnOccurrences(text: string, needle: string): OccurrenceSegment[] {
   const positions: number[] = [];
-  scanOccurrences(text, needle, caseSensitive, (index) => positions.push(index));
+  scanOccurrences(text, needle, false, (index) => positions.push(index));
   if (positions.length === 0) return [{ text, matchIndex: null }];
 
   const segments: OccurrenceSegment[] = [];
@@ -123,7 +123,7 @@ export function remainingSeconds(deadline: number, now: number = Date.now()): nu
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
-export interface ToolResultFields {
+interface ToolResultFields {
   readonly toolStatus: ToolStatus;
   readonly exitCode?: number | null;
   readonly diff?: string;
@@ -134,25 +134,23 @@ export interface ToolResultFields {
   readonly errorMessage?: string;
 }
 
-export function toolResultFields(input: {
-  readonly cancelled?: boolean;
-  readonly isError?: boolean;
-  readonly diff?: string;
-  readonly resultText?: string;
-  readonly duration?: number;
-  readonly todos?: TodoItem[];
-  readonly files?: ReadonlyArray<ReadFileSection>;
-  readonly subtitle?: string;
-  readonly exitCode?: number | null;
-  readonly priorExitCode?: number | null;
-  readonly startedAt: number;
-  readonly finishedAt: number;
-}): ToolResultFields {
+export function toolResultFields(
+  input: ToolResultDetails & {
+    readonly isError?: boolean;
+    readonly resultText?: string;
+    readonly priorExitCode?: number | null;
+    readonly startedAt?: number;
+    readonly finishedAt?: number;
+  },
+): ToolResultFields {
+  const elapsed =
+    input.duration ??
+    (input.startedAt !== undefined && input.finishedAt !== undefined ? elapsedSeconds(input.startedAt, input.finishedAt) : undefined);
   return {
     toolStatus: input.cancelled ? 'cancelled' : input.isError ? 'denied' : 'completed',
     exitCode: input.exitCode ?? input.priorExitCode,
     diff: input.diff ?? input.resultText,
-    duration: input.duration ?? elapsedSeconds(input.startedAt, input.finishedAt),
+    duration: elapsed,
     todos: input.todos,
     files: input.files,
     subtitle: input.subtitle,

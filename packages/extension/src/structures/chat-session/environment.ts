@@ -148,7 +148,7 @@ export async function walkWorkspace(
   // held in memory and each level is read with a bounded number of workers.
   let level: UriNode[] = [{ uri: rootUri, relative: '', depth: 0, ignores: [] }];
   while (level.length > 0 && fileResults.length <= limit) {
-    level = (await mapConcurrent(level, WALK_CONCURRENCY, undefined, processNode)).flat().filter((node): node is UriNode => node !== undefined);
+    level = (await mapConcurrent(level, WALK_CONCURRENCY, processNode)).flat().filter((node): node is UriNode => node !== undefined);
   }
 
   fileResults.sort((a, b) => pathCollator.compare(a, b));

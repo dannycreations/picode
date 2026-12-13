@@ -2,10 +2,30 @@ import { cn } from 'cn';
 import { Calendar } from 'lucide-react';
 
 import { TaskActions } from '@pi-code/webview/components/shared/TaskActions';
-import { formatTimeAgo } from '@pi-code/webview/utilities/common';
 
 import type { FC } from 'react';
 import type { HistoryItem } from '@pi-code/shared/core/protocol';
+
+const TIME_AGO = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const TIME_DIVISIONS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+  ['year', 60 * 60 * 24 * 365],
+  ['month', 60 * 60 * 24 * 30],
+  ['week', 60 * 60 * 24 * 7],
+  ['day', 60 * 60 * 24],
+  ['hour', 60 * 60],
+  ['minute', 60],
+];
+
+function formatTimeAgo(ts: number): string {
+  const diffSeconds = Math.round((ts - Date.now()) / 1000);
+
+  if (Math.abs(diffSeconds) < 60) {
+    return 'Just now';
+  }
+
+  const [unit, secondsInUnit] = TIME_DIVISIONS.find(([, seconds]) => Math.abs(diffSeconds) >= seconds)!;
+  return TIME_AGO.format(Math.round(diffSeconds / secondsInUnit), unit);
+}
 
 interface HistoryCardProps {
   readonly item: HistoryItem;

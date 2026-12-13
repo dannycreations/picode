@@ -42,15 +42,6 @@ describe('splitOnOccurrences', () => {
     ]);
   });
 
-  it('matches case-sensitively when asked', () => {
-    expect(splitOnOccurrences('Foo foo FOO', 'foo', true)).toEqual([
-      { text: 'Foo ', matchIndex: null },
-      { text: 'foo', matchIndex: 0 },
-      { text: ' FOO', matchIndex: null },
-    ]);
-    expect(splitOnOccurrences('Foo bar FOO', 'foo', true)).toEqual([{ text: 'Foo bar FOO', matchIndex: null }]);
-  });
-
   it('handles adjacent matches without empty gaps', () => {
     expect(splitOnOccurrences('aa', 'a')).toEqual([
       { text: 'a', matchIndex: 0 },
@@ -234,5 +225,10 @@ describe('toolResultFields', () => {
 
   it('keeps the prior exit code when the result reports none', () => {
     expect(toolResultFields({ ...base, priorExitCode: 7 }).exitCode).toBe(7);
+  });
+
+  it('leaves duration unset when no span was measured', () => {
+    expect(toolResultFields({ resultText: 'done' }).duration).toBeUndefined();
+    expect(toolResultFields({ startedAt: 1_000 }).duration).toBeUndefined();
   });
 });

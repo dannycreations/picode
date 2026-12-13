@@ -138,6 +138,8 @@ interface ChatState {
   readonly appendToInput: (text: string) => void;
   readonly selectWorkspace: (path: string) => void;
   readonly closeSubagentSession: () => void;
+  readonly openFile: (text: string, values?: { line?: number; diff?: boolean }) => void;
+  readonly cancelToolCall: (toolCallId: string) => void;
 }
 
 const NO_MODEL: ModelSelection = { id: 'unknown', provider: DEFAULT_APP_ID };
@@ -325,19 +327,14 @@ export const useChatStore = create<ChatState>((set, get) => {
       );
     },
     tool_execution_end: (msg, scope) => {
-      const { id, result, diff, duration, todos, files, is_error, exit_code, cancelled, subtitle } = msg.payload;
+      const { id, result, exit_code, is_error, ...fields } = msg.payload;
       set((state) =>
         patchTask(state, scope, (task) => {
           const messages = patchToolRow(task.messages, id, (target) =>
             toolResultFields({
-              cancelled,
+              ...fields,
               isError: is_error,
-              diff,
               resultText: result,
-              duration,
-              todos,
-              files,
-              subtitle,
               exitCode: exit_code,
               priorExitCode: target.exitCode,
               startedAt: target.timestamp,
@@ -612,6 +609,14 @@ export const useChatStore = create<ChatState>((set, get) => {
     closeSubagentSession: () => {
       get().send({ type: 'close_subagent_session' });
       set({ subagent: null, view: 'chat' });
+    },
+
+    openFile: (text, values) => {
+      get().send({ type: 'open_file', text, values });
+    },
+
+    cancelToolCall: (toolCallId) => {
+      get().send({ type: 'cancel_tool_call', tool_call_id: toolCallId });
     },
   };
 });

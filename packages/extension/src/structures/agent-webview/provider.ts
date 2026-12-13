@@ -9,7 +9,6 @@ import { COMMAND_IDS } from '@pi-code/shared/core/constants';
 import type { CancellationToken, ExtensionContext, Webview, WebviewView, WebviewViewProvider, WebviewViewResolveContext } from 'vscode';
 import type { MessageHandlerContext } from '@pi-code/extension/structures/agent-webview/dispatcher';
 import type { ExtensionToWebviewMessage, WebviewToExtensionMessage } from '@pi-code/shared/core/protocol';
-import type { ToolArguments } from '@pi-code/shared/core/types';
 
 function buildChatViewHtml(webview: Webview, extensionUri: Uri): string {
   const scriptUri = webview.asWebviewUri(Uri.joinPath(extensionUri, 'dist', 'webview.cjs'));
@@ -95,7 +94,7 @@ export class ChatViewProvider implements WebviewViewProvider {
         payload: {
           id: request.id,
           tool_name: request.toolName,
-          arguments: request.args as ToolArguments,
+          arguments: request.args,
           toolCallId: request.toolCallId,
         },
       });

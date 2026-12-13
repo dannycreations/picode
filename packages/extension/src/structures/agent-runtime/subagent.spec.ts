@@ -56,18 +56,18 @@ describe('subagent tool selection', () => {
 
 describe('subagent usage accumulation', () => {
   it('sums per-session child usage and clears on read', () => {
-    recordSubagentUsage('s1', { turns: 1, tokensIn: 10, tokensOut: 5, cost: 0.01 });
-    recordSubagentUsage('s1', { turns: 2, tokensIn: 20, tokensOut: 8, cost: 0.02 });
+    recordSubagentUsage('s1', { turns: 1, tokensIn: 10, tokensOut: 5, totalCost: 0.01 });
+    recordSubagentUsage('s1', { turns: 2, tokensIn: 20, tokensOut: 8, totalCost: 0.02 });
 
-    expect(takeSubagentUsage('s1')).toEqual({ turns: 3, tokensIn: 30, tokensOut: 13, cost: 0.03 });
-    expect(takeSubagentUsage('s1')).toEqual({ turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 });
+    expect(takeSubagentUsage('s1')).toEqual({ turns: 3, tokensIn: 30, tokensOut: 13, totalCost: 0.03 });
+    expect(takeSubagentUsage('s1')).toEqual({ turns: 0, tokensIn: 0, tokensOut: 0, totalCost: 0 });
   });
 
   it('keeps sessions isolated', () => {
-    recordSubagentUsage('a', { turns: 1, tokensIn: 1, tokensOut: 1, cost: 0.001 });
+    recordSubagentUsage('a', { turns: 1, tokensIn: 1, tokensOut: 1, totalCost: 0.001 });
 
-    expect(takeSubagentUsage('b')).toEqual({ turns: 0, tokensIn: 0, tokensOut: 0, cost: 0 });
-    expect(takeSubagentUsage('a')).toEqual({ turns: 1, tokensIn: 1, tokensOut: 1, cost: 0.001 });
+    expect(takeSubagentUsage('b')).toEqual({ turns: 0, tokensIn: 0, tokensOut: 0, totalCost: 0 });
+    expect(takeSubagentUsage('a')).toEqual({ turns: 1, tokensIn: 1, tokensOut: 1, totalCost: 0.001 });
   });
 });
 

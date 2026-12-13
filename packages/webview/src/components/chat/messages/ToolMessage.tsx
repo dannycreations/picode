@@ -300,7 +300,7 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
 
   // The extension stops the one call, so the rest of the task keeps running.
   const cancelTool = useCallback((toolCallId: string): void => {
-    useChatStore.getState().send({ type: 'cancel_tool_call', tool_call_id: toolCallId });
+    useChatStore.getState().cancelToolCall(toolCallId);
   }, []);
 
   // A sub-agent has a session of its own, which opens next to the task that
@@ -313,10 +313,10 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
   const openFile = useCallback(
     (target: string, content?: string) => {
       if (message.toolName === 'edit_file') {
-        useChatStore.getState().send({ type: 'open_file', text: target, values: { line: getFirstDiffLine(content), diff: true } });
+        useChatStore.getState().openFile(target, { line: getFirstDiffLine(content), diff: true });
         return;
       }
-      useChatStore.getState().send({ type: 'open_file', text: target });
+      useChatStore.getState().openFile(target);
     },
     [message.toolName],
   );

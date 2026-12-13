@@ -174,43 +174,42 @@ interface RequestSettlePatch {
   readonly error?: string;
 }
 
-export function settlePendingTurns(messages: ChatMessage[], patch: RequestSettlePatch = {}, onlyId?: string): ChatMessage[] {
+function patchEach(messages: ChatMessage[], update: (message: ChatMessage) => ChatMessage | null): ChatMessage[] {
   let next: ChatMessage[] | null = null;
   for (let index = 0; index < messages.length; index++) {
-    const message = messages[index];
-    if (message.sender !== 'api_request' && message.sender !== 'assistant') continue;
+    const updated = update(messages[index]);
+    if (updated === null) continue;
+    if (next === null) next = messages.slice();
+    next[index] = updated;
+  }
+  return next ?? messages;
+}
+
+export function settlePendingTurns(messages: ChatMessage[], patch: RequestSettlePatch = {}, onlyId?: string): ChatMessage[] {
+  return patchEach(messages, (message) => {
+    if (message.sender !== 'api_request' && message.sender !== 'assistant') return null;
     if (onlyId !== undefined) {
       // A named row is settling from its own terminal event, which owns
       // the final cost and error even when a mid-turn event closed the
       // row early. Blanket settles keep the running guard so they never
       // overwrite a row an earlier event already settled.
-      if (message.id !== onlyId) continue;
+      if (message.id !== onlyId) return null;
     } else if (message.toolStatus !== 'running') {
-      continue;
+      return null;
     }
-    if (next === null) next = messages.slice();
-    next[index] =
-      message.sender === 'api_request'
-        ? {
-            ...message,
-            toolStatus: patch.error ? ('denied' as const) : ('completed' as const),
-            cost: patch.cost ?? message.cost,
-            errorMessage: patch.error ?? message.errorMessage,
-          }
-        : completeRunningTurn(message);
-  }
-  return next ?? messages;
+    return message.sender === 'api_request'
+      ? {
+          ...message,
+          toolStatus: patch.error ? ('denied' as const) : ('completed' as const),
+          cost: patch.cost ?? message.cost,
+          errorMessage: patch.error ?? message.errorMessage,
+        }
+      : completeRunningTurn(message);
+  });
 }
 
 export function patchMessage(messages: ChatMessage[], id: string, patch: Partial<ChatMessage>): ChatMessage[] {
-  let next: ChatMessage[] | null = null;
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index];
-    if (message.id !== id) continue;
-    if (next === null) next = messages.slice();
-    next[index] = { ...message, ...patch };
-  }
-  return next ?? messages;
+  return patchEach(messages, (message) => (message.id === id ? { ...message, ...patch } : null));
 }
 
 export function patchRetryDeadline(messages: ChatMessage[], retryAt: number | undefined): ChatMessage[] {
@@ -337,17 +336,11 @@ export function upsertToolRow(messages: ChatMessage[], id: string, patch: Partia
 }
 
 export function patchToolRow(messages: ChatMessage[], id: string, patch: (target: ToolChatMessage) => Partial<ToolChatMessage>): ChatMessage[] {
-  let next: ChatMessage[] | null = null;
-
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index];
-    if (message.id !== id || message.sender !== 'tool') continue;
+  return patchEach(messages, (message) => {
+    if (message.id !== id || message.sender !== 'tool') return null;
     const patched = { ...message, ...patch(message) };
-    if (next === null) next = messages.slice();
-    next[index] = { ...patched, toolSections: buildToolSections(patched) };
-  }
-
-  return next ?? messages;
+    return { ...patched, toolSections: buildToolSections(patched) };
+  });
 }
 
 export function deliverQueuedReplies(messages: ChatMessage[], delivered: ChatMessage[]): ChatMessage[] {

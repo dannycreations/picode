@@ -23,10 +23,6 @@ export function parseBase64DataUrl(value: string): DataUrlParts | null {
   return { mimeType: match[1], data: match[3] };
 }
 
-export function toBase64DataUrl(data: string, mimeType: string): string {
-  return `data:${mimeType};base64,${data}`;
-}
-
 export function extensionForMimeType(mimeType: string): string {
   const normalized = mimeType.trim().toLowerCase();
   const override = MIME_EXTENSION_OVERRIDES[normalized];

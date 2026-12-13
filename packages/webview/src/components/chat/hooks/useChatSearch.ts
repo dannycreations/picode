@@ -7,7 +7,7 @@ import { SEARCH_HIT_ACTIVE_CLASS } from '@pi-code/webview/components/shared/High
 import type { ChatMessage } from '@pi-code/shared/core/types';
 import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
 
-export interface UseChatSearchReturn {
+interface UseChatSearchReturn {
   readonly searchOpen: boolean;
   readonly openSearch: () => void;
   readonly closeSearch: () => void;

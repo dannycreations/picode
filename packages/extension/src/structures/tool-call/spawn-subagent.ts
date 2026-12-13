@@ -23,7 +23,7 @@ interface SubagentDetails {
 
 function formatUsage(usage: SubagentUsage): string {
   const turns = `${usage.turns} turn${usage.turns === 1 ? '' : 's'}`;
-  return `${turns}, ${usage.tokensIn.toLocaleString()} in / ${usage.tokensOut.toLocaleString()} out, ${formatCost(usage.cost)}`;
+  return `${turns}, ${usage.tokensIn.toLocaleString()} in / ${usage.tokensOut.toLocaleString()} out, ${formatCost(usage.totalCost)}`;
 }
 
 function wrapReport(outcome: SubagentOutcome, body: readonly string[]): string {

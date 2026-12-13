@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { HistoryCard } from '@pi-code/webview/components/history/HistoryCard';
-import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
+import { DeleteTasksDialog } from '@pi-code/webview/components/shared/ConfirmDialog';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { FC } from 'react';
@@ -15,7 +15,7 @@ interface HistoryPreviewProps {
 
 export const HistoryPreview: FC<HistoryPreviewProps> = ({ history, onSelectTask, onViewAllHistory }) => {
   const deleteSessions = useChatStore((state) => state.deleteSessions);
-  const [deleteConfirmPath, setDeleteConfirmPath] = useState<string | null>(null);
+  const [deleteConfirmPaths, setDeleteConfirmPaths] = useState<string[] | null>(null);
 
   const recentTasks = useMemo(() => [...history].sort((a, b) => b.timestamp - a.timestamp).slice(0, 3), [history]);
 
@@ -30,21 +30,16 @@ export const HistoryPreview: FC<HistoryPreviewProps> = ({ history, onSelectTask,
 
       <div className="flex flex-col gap-2">
         {recentTasks.map((item) => (
-          <HistoryCard key={item.id} item={item} onClick={() => onSelectTask(item)} onDelete={(path) => setDeleteConfirmPath(path)} />
+          <HistoryCard key={item.id} item={item} onClick={() => onSelectTask(item)} onDelete={(path) => setDeleteConfirmPaths([path])} />
         ))}
       </div>
 
-      <ConfirmDialog
-        isOpen={deleteConfirmPath !== null}
-        title={DELETE_TASK_TITLE}
-        description={DELETE_TASK_DESCRIPTION}
+      <DeleteTasksDialog
+        paths={deleteConfirmPaths}
         onConfirm={() => {
-          if (deleteConfirmPath) {
-            deleteSessions([deleteConfirmPath]);
-          }
-          setDeleteConfirmPath(null);
+          if (deleteConfirmPaths) deleteSessions(deleteConfirmPaths);
         }}
-        onCancel={() => setDeleteConfirmPath(null)}
+        onCancel={() => setDeleteConfirmPaths(null)}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
-export const require = createRequire(import.meta.url);
+const require = createRequire(import.meta.url);
 
 export function resolveBin(packageName: string, binName: string): string {
   const manifestPath = require.resolve(`${packageName}/package.json`);

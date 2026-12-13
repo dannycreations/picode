@@ -6,6 +6,8 @@ import { standardizePath } from '@pi-code/shared/utilities/common';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 
+import type { FC, ReactNode } from 'react';
+
 interface ToolPatternProps {
   readonly patterns: readonly string[];
   readonly allowedPatterns: readonly string[];
@@ -13,6 +15,28 @@ interface ToolPatternProps {
   readonly onToggleAllow: (pattern: string) => void;
   readonly onToggleDeny: (pattern: string) => void;
 }
+
+interface PatternToggleProps {
+  readonly active: boolean;
+  readonly activeClass: string;
+  readonly inactiveClass: string;
+  readonly label: string;
+  readonly onToggle: () => void;
+  readonly children: ReactNode;
+}
+
+const PatternToggle: FC<PatternToggleProps> = ({ active, activeClass, inactiveClass, label, onToggle, children }) => (
+  <Tooltip content={label}>
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={label}
+      className={cn('p-1 rounded transition-all cursor-pointer', active ? activeClass : inactiveClass)}
+    >
+      {children}
+    </button>
+  </Tooltip>
+);
 
 export const ToolPattern = ({ patterns, allowedPatterns, deniedPatterns, onToggleAllow, onToggleDeny }: ToolPatternProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -48,32 +72,24 @@ export const ToolPattern = ({ patterns, allowedPatterns, deniedPatterns, onToggl
                   </Tooltip>
                 </span>
                 <div className="flex items-center gap-1">
-                  <Tooltip content={status === 'allowed' ? 'Remove from allowed' : 'Add to allowed'}>
-                    <button
-                      type="button"
-                      onClick={() => onToggleAllow(pattern)}
-                      aria-label={status === 'allowed' ? 'Remove from allowed' : 'Add to allowed'}
-                      className={cn('p-1 rounded transition-all cursor-pointer', {
-                        'bg-vscode-charts-green/15 text-vscode-charts-green hover:bg-vscode-charts-green/25': status === 'allowed',
-                        'text-vscode-descriptionForeground hover:text-vscode-charts-green hover:bg-vscode-list-hoverBackground': status !== 'allowed',
-                      })}
-                    >
-                      <Check className="size-3.5" />
-                    </button>
-                  </Tooltip>
-                  <Tooltip content={status === 'denied' ? 'Remove from denied' : 'Add to denied'}>
-                    <button
-                      type="button"
-                      onClick={() => onToggleDeny(pattern)}
-                      aria-label={status === 'denied' ? 'Remove from denied' : 'Add to denied'}
-                      className={cn('p-1 rounded transition-all cursor-pointer', {
-                        'bg-vscode-charts-red/15 text-vscode-charts-red hover:bg-vscode-charts-red/25': status === 'denied',
-                        'text-vscode-descriptionForeground hover:text-vscode-charts-red hover:bg-vscode-list-hoverBackground': status !== 'denied',
-                      })}
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </Tooltip>
+                  <PatternToggle
+                    active={status === 'allowed'}
+                    activeClass="bg-vscode-charts-green/15 text-vscode-charts-green hover:bg-vscode-charts-green/25"
+                    inactiveClass="text-vscode-descriptionForeground hover:text-vscode-charts-green hover:bg-vscode-list-hoverBackground"
+                    label={status === 'allowed' ? 'Remove from allowed' : 'Add to allowed'}
+                    onToggle={() => onToggleAllow(pattern)}
+                  >
+                    <Check className="size-3.5" />
+                  </PatternToggle>
+                  <PatternToggle
+                    active={status === 'denied'}
+                    activeClass="bg-vscode-charts-red/15 text-vscode-charts-red hover:bg-vscode-charts-red/25"
+                    inactiveClass="text-vscode-descriptionForeground hover:text-vscode-charts-red hover:bg-vscode-list-hoverBackground"
+                    label={status === 'denied' ? 'Remove from denied' : 'Add to denied'}
+                    onToggle={() => onToggleDeny(pattern)}
+                  >
+                    <X className="size-3.5" />
+                  </PatternToggle>
                 </div>
               </div>
             );

@@ -1,16 +1,6 @@
-import { DEFAULT_CONTEXT_LIMIT, isWindowsAbsolutePath, normalizeSeparators } from '@pi-code/shared/utilities/common';
+import { isWindowsAbsolutePath, normalizeSeparators } from '@pi-code/shared/utilities/common';
 
-import type { ActiveTaskState, ChatMessage, ModelThinkingLevel, StatsData } from '@pi-code/shared/core/types';
-
-const TIME_AGO = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-const TIME_DIVISIONS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-  ['year', 60 * 60 * 24 * 365],
-  ['month', 60 * 60 * 24 * 30],
-  ['week', 60 * 60 * 24 * 7],
-  ['day', 60 * 60 * 24],
-  ['hour', 60 * 60],
-  ['minute', 60],
-];
+import type { ModelThinkingLevel } from '@pi-code/shared/core/types';
 
 export function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], {
@@ -18,17 +8,6 @@ export function formatTime(ts: number): string {
     minute: '2-digit',
     second: '2-digit',
   });
-}
-
-export function formatTimeAgo(ts: number): string {
-  const diffSeconds = Math.round((ts - Date.now()) / 1000);
-
-  if (Math.abs(diffSeconds) < 60) {
-    return 'Just now';
-  }
-
-  const [unit, secondsInUnit] = TIME_DIVISIONS.find(([, seconds]) => Math.abs(diffSeconds) >= seconds)!;
-  return TIME_AGO.format(Math.round(diffSeconds / secondsInUnit), unit);
 }
 
 export function formatDuration(totalSeconds: number): string {
@@ -51,20 +30,6 @@ export function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
-}
-
-const EMPTY_STATS: StatsData = {
-  tokensIn: 0,
-  tokensOut: 0,
-  cacheWrites: 0,
-  cacheReads: 0,
-  totalCost: 0,
-  contextTokens: 0,
-  contextLimit: DEFAULT_CONTEXT_LIMIT,
-};
-
-export function createActiveTask(id: string, title: string, messages: ChatMessage[]): ActiveTaskState {
-  return { id, title, messages, ...EMPTY_STATS };
 }
 
 export function resolveThinkingLevel(

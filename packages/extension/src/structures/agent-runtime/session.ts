@@ -1,4 +1,4 @@
-import { AgentSession, createAgentSessionFromServices, SessionManager } from '@earendil-works/pi-coding-agent';
+import { createAgentSessionFromServices, SessionManager } from '@earendil-works/pi-coding-agent';
 
 import { applySessionOverrides, readAppSettings } from '@pi-code/extension/core/settings';
 import { loadMcpConfig, setActiveMcpConfig } from '@pi-code/extension/structures/agent-runtime/mcp/config';
@@ -9,11 +9,11 @@ import { mcpTool } from '@pi-code/extension/structures/tool-call/mcp';
 import { spawnSubagentTool } from '@pi-code/extension/structures/tool-call/spawn-subagent';
 import { isProjectTrusted } from '@pi-code/extension/utilities/vscode';
 
-import type { AgentSessionServices, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, AgentSessionServices, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { McpConfig } from '@pi-code/extension/structures/agent-runtime/mcp/config';
 import type { ToolName } from '@pi-code/shared/core/types';
 
-interface CreatedSession {
+export interface CreatedSession {
   readonly session: AgentSession;
   readonly services: AgentSessionServices;
 }

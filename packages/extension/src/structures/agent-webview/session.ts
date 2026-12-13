@@ -231,7 +231,7 @@ export async function* streamHistory(cwd: string, scope: HistoryScope): AsyncGen
   }
 
   const metas = (
-    await mapConcurrent(files, HISTORY_PREVIEW_CONCURRENCY, undefined, async (path) => {
+    await mapConcurrent(files, HISTORY_PREVIEW_CONCURRENCY, async (path) => {
       try {
         const stat = await workspace.fs.stat(Uri.file(path));
         return { path, mtime: typeof stat.mtime === 'number' ? stat.mtime : 0 };
@@ -243,7 +243,7 @@ export async function* streamHistory(cwd: string, scope: HistoryScope): AsyncGen
   metas.sort((a, b) => b.mtime - a.mtime);
 
   for (let metaStart = 0; metaStart < metas.length; metaStart += HISTORY_PREVIEW_CHUNK) {
-    const previews = await mapConcurrent(metas.slice(metaStart, metaStart + HISTORY_PREVIEW_CHUNK), HISTORY_PREVIEW_CONCURRENCY, undefined, (meta) =>
+    const previews = await mapConcurrent(metas.slice(metaStart, metaStart + HISTORY_PREVIEW_CHUNK), HISTORY_PREVIEW_CONCURRENCY, (meta) =>
       readSessionPreview(meta.path, meta.mtime),
     );
     const items = previews.filter((preview): preview is HistoryItem => preview !== null);

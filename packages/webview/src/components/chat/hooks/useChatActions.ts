@@ -2,11 +2,11 @@ import { useCallback } from 'react';
 
 import { ACTIVE_TASK_ID } from '@pi-code/shared/core/constants';
 import { parseBuiltinCommand } from '@pi-code/shared/utilities/commands';
+import { DEFAULT_CONTEXT_LIMIT } from '@pi-code/shared/utilities/common';
 import { patchMessage } from '@pi-code/webview/helpers/messages';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
-import { createActiveTask } from '@pi-code/webview/utilities/common';
 
-import type { Attachment, ChatMessage } from '@pi-code/shared/core/types';
+import type { ActiveTaskState, Attachment, ChatMessage, StatsData } from '@pi-code/shared/core/types';
 
 interface UseChatActionsReturn {
   readonly handleSendPrompt: (text: string, attachments: Attachment[]) => void;
@@ -33,6 +33,20 @@ function outgoingAttachments(attachments: Attachment[]): Attachment[] | undefine
 
 function buildUserMessage(text: string, attachments: Attachment[]): ChatMessage {
   return { id: crypto.randomUUID(), sender: 'user', text, attachments, timestamp: Date.now() };
+}
+
+const EMPTY_STATS: StatsData = {
+  tokensIn: 0,
+  tokensOut: 0,
+  cacheWrites: 0,
+  cacheReads: 0,
+  totalCost: 0,
+  contextTokens: 0,
+  contextLimit: DEFAULT_CONTEXT_LIMIT,
+};
+
+function createActiveTask(id: string, title: string, messages: ChatMessage[]): ActiveTaskState {
+  return { id, title, messages, ...EMPTY_STATS };
 }
 
 export const useChatActions = (pendingQuestionId: string | undefined, scrollToBottom: () => void): UseChatActionsReturn => {

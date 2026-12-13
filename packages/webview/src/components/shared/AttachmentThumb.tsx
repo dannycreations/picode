@@ -7,7 +7,7 @@ import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 import type { FC } from 'react';
 import type { Attachment } from '@pi-code/shared/core/types';
 
-export const AttachmentThumb: FC<Attachment> = (attachment) => {
+const AttachmentThumb: FC<Attachment> = (attachment) => {
   const isImage = attachment.kind === 'image';
   const dataUrl = isImage ? attachment.dataUrl : undefined;
 

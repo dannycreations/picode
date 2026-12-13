@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { HistoryCard } from '@pi-code/webview/components/history/HistoryCard';
 import { HistoryFilter } from '@pi-code/webview/components/history/HistoryFilter';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
-import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
+import { DeleteTasksDialog } from '@pi-code/webview/components/shared/ConfirmDialog';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
@@ -73,7 +73,6 @@ export const HistoryView: FC<HistoryViewProps> = ({ filter, onSelectTask, onDone
         setIsSelectionMode(false);
       }
     }
-    setDeleteConfirmPaths(null);
   };
 
   return (
@@ -180,17 +179,7 @@ export const HistoryView: FC<HistoryViewProps> = ({ filter, onSelectTask, onDone
       )}
 
       {/* Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={deleteConfirmPaths !== null}
-        title={deleteConfirmPaths && deleteConfirmPaths.length > 1 ? 'Delete Tasks' : DELETE_TASK_TITLE}
-        description={
-          deleteConfirmPaths && deleteConfirmPaths.length > 1
-            ? `Are you sure you want to delete ${deleteConfirmPaths.length} selected tasks?`
-            : DELETE_TASK_DESCRIPTION
-        }
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteConfirmPaths(null)}
-      />
+      <DeleteTasksDialog paths={deleteConfirmPaths} onConfirm={handleConfirmDelete} onCancel={() => setDeleteConfirmPaths(null)} />
     </div>
   );
 };

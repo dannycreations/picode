@@ -9,7 +9,7 @@ import {
 } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { Messenger } from '@pi-code/extension/structures/agent-runtime/core/messenger';
 import { ReplyQueue } from '@pi-code/extension/structures/agent-runtime/core/reply-queue';
-import { createStats, mapEvent, toSubagentEvent } from '@pi-code/extension/structures/agent-runtime/event';
+import { createStats, mapEvent } from '@pi-code/extension/structures/agent-runtime/event';
 import { appendHiddenMessage, appendUserTurn, textAttachmentBlocks } from '@pi-code/extension/structures/agent-runtime/helpers/agent-message';
 import { initSessionHooks } from '@pi-code/extension/structures/agent-runtime/hooks';
 import { createAgentResources, invalidateAgentResources } from '@pi-code/extension/structures/agent-runtime/resource';
@@ -17,13 +17,13 @@ import { createSession } from '@pi-code/extension/structures/agent-runtime/sessi
 import { collectCommands, injectResourceMessages } from '@pi-code/extension/structures/chat-command/invocation';
 import { expandMentions } from '@pi-code/extension/structures/chat-command/mention';
 import { getEnvironmentDetails } from '@pi-code/extension/structures/chat-session/environment';
-import { loadSessionTranscript, loadSubagentTranscript } from '@pi-code/extension/structures/chat-session/session';
+import { loadSubagentTranscript, transcriptForSession } from '@pi-code/extension/structures/chat-session/session';
 import { parseAttachments } from '@pi-code/extension/utilities/codec';
 import { getWorkspaceCwd } from '@pi-code/extension/utilities/vscode';
 import { logger } from '@pi-code/shared/core/logger';
-import { resolveContextLimit } from '@pi-code/shared/utilities/common';
+import { isSubagentEvent } from '@pi-code/shared/core/protocol';
 
-import type { AgentSession, AgentSessionEvent, AgentSessionServices, SessionEntry } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, AgentSessionEvent, AgentSessionServices } from '@earendil-works/pi-coding-agent';
 import type { Webview } from 'vscode';
 import type { LiveSubagent } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import type { ExtensionToWebviewMessage } from '@pi-code/shared/core/protocol';
@@ -76,9 +76,8 @@ export class Runtime {
       this.subagentApiRequestId = apiRequestId;
       if (!message) return;
 
-      const subagentEvent = toSubagentEvent(message);
-      if (subagentEvent) {
-        this.messenger.postSubagent(toolCallId, subagentEvent);
+      if (isSubagentEvent(message)) {
+        this.messenger.postSubagent(toolCallId, message);
       }
     });
 
@@ -226,7 +225,8 @@ export class Runtime {
     // old session is disposed and the new one is bound and subscribed in one place.
     const { session: newSession } = await this.getOrCreateSession(branchedPath, cwd);
 
-    return this.snapshot(newSession).transcript;
+    const { messages, stats } = transcriptForSession(newSession);
+    return { messages, stats };
   }
 
   public async compact(path: string | undefined): Promise<{ messages: ChatMessage[]; stats: StatsData } | null> {
@@ -235,13 +235,6 @@ export class Runtime {
 
     const { session } = await this.getOrCreateSession(path, cwd);
     return this.runCompaction(session);
-  }
-
-  private snapshot(session: AgentSession): { entries: readonly SessionEntry[]; transcript: { messages: ChatMessage[]; stats: StatsData } } {
-    const entries = session.sessionManager.getBranch();
-    const context = resolveContextLimit(session.model?.contextWindow);
-    const transcript = loadSessionTranscript(entries, context);
-    return { entries, transcript };
   }
 
   private async runCompaction(session: AgentSession): Promise<{ messages: ChatMessage[]; stats: StatsData } | null> {
@@ -268,14 +261,14 @@ export class Runtime {
       try {
         await session.compact();
 
-        const { entries, transcript } = this.snapshot(session);
+        const { entries, messages, stats: transcriptStats } = transcriptForSession(session);
 
-        const stats = createStats(session) ?? transcript.stats;
+        const stats = createStats(session) ?? transcriptStats;
 
         // getBranch() runs oldest to newest, so the entry just written is the last one.
         const compactionEntry = entries.findLast((entry) => entry.type === 'compaction') ?? null;
         this.messenger.post({ type: 'compaction_end', payload: { ...stats, compactionEntry } });
-        return { messages: transcript.messages, stats };
+        return { messages, stats };
       } finally {
         session.settingsManager.applyOverrides({ compaction: originalSettings });
       }

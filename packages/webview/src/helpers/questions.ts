@@ -18,7 +18,7 @@ export function getQuestionView(message: ToolChatMessage): QuestionView {
     question === undefined
       ? []
       : (Array.isArray(parsed?.follow_up) ? parsed.follow_up : [])
-          .map((item) => (typeof item === 'string' ? item : ((item as { text?: unknown })?.text ?? '')))
+          .map((item) => (item as { text?: unknown })?.text)
           .filter((text): text is string => typeof text === 'string' && text.trim() !== '');
 
   return {

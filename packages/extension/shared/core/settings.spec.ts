@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { coerceSetting, coerceSettings, defaultSettings, getSettingSpec, SETTING_KEYS } from '@pi-code/shared/core/settings';
+import { coerceSettings, defaultSettings, getSettingSpec, SETTING_KEYS } from '@pi-code/shared/core/settings';
 
 const DEFAULT_SETTINGS = defaultSettings();
 
@@ -20,22 +20,25 @@ describe('settings schema', () => {
 });
 
 describe('coerceSetting', () => {
+  // One setting at a time through the public coercion entry.
+  const coerce = (values: Record<string, unknown>) => coerceSettings(values);
+
   it('falls back to the default on a type mismatch', () => {
-    expect(coerceSetting('autoApproveRead', 'yes')).toBe(false);
-    expect(coerceSetting('maxWorkspaceFiles', '100')).toBe(DEFAULT_SETTINGS.maxWorkspaceFiles);
-    expect(coerceSetting('maxWorkspaceFiles', Number.NaN)).toBe(DEFAULT_SETTINGS.maxWorkspaceFiles);
-    expect(coerceSetting('commitMessageModel', 42)).toBe('');
-    expect(coerceSetting('allowedReadPaths', 'src/**')).toEqual([]);
+    expect(coerce({ autoApproveRead: 'yes' }).autoApproveRead).toBe(false);
+    expect(coerce({ maxWorkspaceFiles: '100' }).maxWorkspaceFiles).toBe(DEFAULT_SETTINGS.maxWorkspaceFiles);
+    expect(coerce({ maxWorkspaceFiles: Number.NaN }).maxWorkspaceFiles).toBe(DEFAULT_SETTINGS.maxWorkspaceFiles);
+    expect(coerce({ commitMessageModel: 42 }).commitMessageModel).toBe('');
+    expect(coerce({ allowedReadPaths: 'src/**' }).allowedReadPaths).toEqual([]);
   });
 
   it('clamps numbers into the declared bounds', () => {
-    expect(coerceSetting('autoCompactContextPercent', 999)).toBe(100);
-    expect(coerceSetting('autoCompactContextPercent', -1)).toBe(10);
-    expect(coerceSetting('autoCompactContextPercent', 55)).toBe(55);
+    expect(coerce({ autoCompactContextPercent: 999 }).autoCompactContextPercent).toBe(100);
+    expect(coerce({ autoCompactContextPercent: -1 }).autoCompactContextPercent).toBe(10);
+    expect(coerce({ autoCompactContextPercent: 55 }).autoCompactContextPercent).toBe(55);
   });
 
   it('keeps only string entries in list settings', () => {
-    expect(coerceSetting('allowedExecuteCommands', ['npm', 7, null, 'git'])).toEqual(['npm', 'git']);
+    expect(coerce({ allowedExecuteCommands: ['npm', 7, null, 'git'] }).allowedExecuteCommands).toEqual(['npm', 'git']);
   });
 });
 

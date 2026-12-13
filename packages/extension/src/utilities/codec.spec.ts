@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extensionForMimeType, parseBase64DataUrl, toBase64DataUrl } from '@pi-code/extension/utilities/codec';
+import { extensionForMimeType, parseBase64DataUrl } from '@pi-code/extension/utilities/codec';
 
 describe('parseBase64DataUrl', () => {
   it('splits a plain base64 data url', () => {
@@ -24,14 +24,6 @@ describe('parseBase64DataUrl', () => {
     expect(parseBase64DataUrl('data:image/png;base64,')).toBeNull();
     expect(parseBase64DataUrl('https://example.com/a.png')).toBeNull();
     expect(parseBase64DataUrl('')).toBeNull();
-  });
-});
-
-describe('toBase64DataUrl', () => {
-  it('round-trips with the parser', () => {
-    const url = toBase64DataUrl('AAAA', 'image/webp');
-    expect(url).toBe('data:image/webp;base64,AAAA');
-    expect(parseBase64DataUrl(url)).toEqual({ mimeType: 'image/webp', data: 'AAAA' });
   });
 });
 

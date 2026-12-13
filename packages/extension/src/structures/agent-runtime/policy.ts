@@ -11,7 +11,7 @@ import {
 
 import type { InlineExtension, ToolCallEventResult } from '@earendil-works/pi-coding-agent';
 import type { ApprovalDecision } from '@pi-code/extension/structures/agent-runtime/helpers/policy-action';
-import type { ToolName } from '@pi-code/shared/core/types';
+import type { ToolArguments, ToolName } from '@pi-code/shared/core/types';
 
 interface ToolCallArgs {
   readonly files?: ReadonlyArray<{ path?: string }>;
@@ -100,7 +100,9 @@ export function createPolicyExtension(): InlineExtension {
         }
 
         const parentToolCallId = liveSubagentForSession(ctx.sessionManager.getSessionId())?.toolCallId;
-        const approved = await requestApproval(toolName, event.toolCallId, event.input, parentToolCallId);
+        // The SDK types a custom tool's input as a loose record; the approval
+        // presenter puts it on the wire, so it asserts the shared shape here.
+        const approved = await requestApproval(toolName, event.toolCallId, event.input as ToolArguments, parentToolCallId);
         return approved ? ALLOW : { block: true, reason: 'Action denied by user.' };
       });
     },

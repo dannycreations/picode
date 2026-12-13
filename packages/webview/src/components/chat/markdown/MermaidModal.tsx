@@ -13,8 +13,7 @@ export type ViewMode = 'diagram' | 'code';
 interface MermaidModalProps {
   readonly code: string;
   readonly svgContent: string;
-  readonly modalViewMode: ViewMode;
-  readonly setModalViewMode: (mode: ViewMode) => void;
+  readonly initialViewMode: ViewMode;
   readonly onClose: () => void;
   readonly onSave: (e: MouseEvent) => Promise<void>;
 }
@@ -38,7 +37,10 @@ const ViewTab: FC<{ readonly icon: string; readonly label: string; readonly isAc
   </button>
 );
 
-export const MermaidModal: FC<MermaidModalProps> = ({ code, svgContent, modalViewMode, setModalViewMode, onClose, onSave }) => {
+export const MermaidModal: FC<MermaidModalProps> = ({ code, svgContent, initialViewMode, onClose, onSave }) => {
+  // The modal mounts only while open, so the tab it opens on is set once here
+  // and the caller never tracks tab state for it.
+  const [modalViewMode, setModalViewMode] = useState<ViewMode>(initialViewMode);
   const { zoomLevel, dragPosition, isDragging, adjustZoom, handleWheel, startDrag, onDrag, stopDrag, setZoom, resetPan } = usePanZoom();
   const isDiagram = modalViewMode === 'diagram';
   const areaRef = useRef<HTMLDivElement>(null);

@@ -17,7 +17,7 @@ import { HistoryPreview } from '@pi-code/webview/components/history/HistoryPrevi
 import { HistoryView } from '@pi-code/webview/components/history/HistoryView';
 import { useHistoryFilter } from '@pi-code/webview/components/history/hooks/useHistoryFilter';
 import { SettingsView } from '@pi-code/webview/components/setting/SettingsView';
-import { ConfirmDialog, DELETE_TASK_DESCRIPTION, DELETE_TASK_TITLE } from '@pi-code/webview/components/shared/ConfirmDialog';
+import { DeleteTasksDialog } from '@pi-code/webview/components/shared/ConfirmDialog';
 import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { buildChatRenderModel } from '@pi-code/webview/helpers/messages';
@@ -43,7 +43,7 @@ const ESTIMATED_ROW_HEIGHT: Record<ChatMessage['sender'], number> = {
 
 export const ChatView: FC = () => {
   const [historyExpanded, setHistoryExpanded] = useState(true);
-  const [showDeleteActiveConfirm, setShowDeleteActiveConfirm] = useState(false);
+  const [deleteConfirmPaths, setDeleteConfirmPaths] = useState<string[] | null>(null);
 
   const models = useChatStore((state) => state.models);
   const settings = useChatStore((state) => state.settings);
@@ -195,28 +195,9 @@ export const ChatView: FC = () => {
     if (path) useChatStore.getState().send({ type: 'view_raw_task', path });
   }, []);
 
-  const handleArchive = useCallback((): void => {
-    if (!activeTask?.path) return;
-    useChatStore.getState().send({ type: 'archive_session', path: activeTask.path, id: activeTask.id, title: activeTask.title });
-  }, [activeTask?.path, activeTask?.id, activeTask?.title]);
-
-  const handleExportActive = useCallback((): void => {
-    if (!activeTask?.path) return;
-    exportSession({ id: activeTask.id, path: activeTask.path });
-  }, [activeTask?.id, activeTask?.path, exportSession]);
-
-  const handleDeleteActive = useCallback((): void => {
-    setShowDeleteActiveConfirm(true);
-  }, []);
-
-  const handleViewRawActive = useCallback((): void => {
-    viewRaw(activeTask?.path);
-  }, [activeTask?.path, viewRaw]);
-
   const handleConfirmDelete = useCallback((): void => {
     handleDeleteActiveTask();
     returnToHistoryIfNeeded();
-    setShowDeleteActiveConfirm(false);
   }, [handleDeleteActiveTask, returnToHistoryIfNeeded]);
 
   const handleSend = useCallback(
@@ -232,14 +213,6 @@ export const ChatView: FC = () => {
     },
     [scrollToBottom, isSubagentView, pendingQuestion, handleSendPrompt, handleSendSubagentPrompt],
   );
-
-  // A sub-agent runs inside the tool call that started it, so cancelling it
-  // means cancelling that call.
-  const handleCancelSubagent = useCallback((): void => {
-    const open = useChatStore.getState().subagent;
-    if (!open) return;
-    useChatStore.getState().send({ type: 'cancel_tool_call', tool_call_id: open.toolCallId });
-  }, []);
 
   const handleContinueTask = useCallback((): void => {
     const task = useChatStore.getState().activeTask;
@@ -304,10 +277,25 @@ export const ChatView: FC = () => {
             contextLimit={isSubagentView ? displayedTask.contextLimit : selectedModelContextWindow}
             onClose={isSubagentView ? closeSubagentSession : handleCloseTaskReturn}
             onCompact={isSubagentView ? undefined : compact}
-            onExport={!isSubagentView && displayedTask.path ? handleExportActive : undefined}
-            onDelete={!isSubagentView && displayedTask.path ? handleDeleteActive : undefined}
-            onViewRaw={!isSubagentView ? handleViewRawActive : undefined}
-            onArchive={!isSubagentView ? handleArchive : undefined}
+            onExport={!isSubagentView && displayedTask.path ? () => exportSession({ id: displayedTask.id, path: displayedTask.path }) : undefined}
+            onDelete={
+              !isSubagentView && displayedTask.path
+                ? () => {
+                    if (displayedTask.path) setDeleteConfirmPaths([displayedTask.path]);
+                  }
+                : undefined
+            }
+            onViewRaw={!isSubagentView ? () => viewRaw(displayedTask.path) : undefined}
+            onArchive={
+              !isSubagentView
+                ? () => {
+                    if (displayedTask.path)
+                      useChatStore
+                        .getState()
+                        .send({ type: 'archive_session', path: displayedTask.path, id: displayedTask.id, title: displayedTask.title });
+                  }
+                : undefined
+            }
             isArchived={displayedTask.isArchived}
             archiveDisabled={displayedIsRunning || !displayedTask.path}
             deleteDisabled={displayedIsRunning}
@@ -399,7 +387,16 @@ export const ChatView: FC = () => {
         isRunning={displayedIsRunning}
         isCompacting={isCompacting}
         onScrollTo={scrollTo}
-        onCancelTask={isSubagentView ? handleCancelSubagent : handleCancelTask}
+        // A sub-agent runs inside the tool call that started it, so cancelling
+        // it means cancelling that call.
+        onCancelTask={
+          isSubagentView
+            ? () => {
+                const open = useChatStore.getState().subagent;
+                if (open) useChatStore.getState().cancelToolCall(open.toolCallId);
+              }
+            : handleCancelTask
+        }
         onCloseTask={isSubagentReadOnly ? undefined : isSubagentView ? closeSubagentSession : handleCloseTaskReturn}
         onContinueTask={isSubagentView ? undefined : handleContinueTask}
         closeLabel={isSubagentView ? 'Close' : undefined}
@@ -430,13 +427,7 @@ export const ChatView: FC = () => {
       {!isComposerHidden && <ChatFooter />}
 
       {/* Delete Modal */}
-      <ConfirmDialog
-        isOpen={showDeleteActiveConfirm}
-        title={DELETE_TASK_TITLE}
-        description={DELETE_TASK_DESCRIPTION}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setShowDeleteActiveConfirm(false)}
-      />
+      <DeleteTasksDialog paths={deleteConfirmPaths} onConfirm={handleConfirmDelete} onCancel={() => setDeleteConfirmPaths(null)} />
     </div>
   );
 };

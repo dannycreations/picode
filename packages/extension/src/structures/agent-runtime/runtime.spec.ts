@@ -30,7 +30,11 @@ const mocks = vi.hoisted(() => ({
   getEnvironmentDetails: vi.fn(async () => ''),
   expandMentions: vi.fn(async (): Promise<string> => ''),
   injectResourceMessages: vi.fn(async () => {}),
-  loadSessionTranscript: vi.fn((): { messages: unknown[]; stats: { contextTokens: number } } => ({ messages: [], stats: { contextTokens: 0 } })),
+  transcriptForSession: vi.fn((): { entries: unknown[]; messages: unknown[]; stats: { contextTokens: number } } => ({
+    entries: [],
+    messages: [],
+    stats: { contextTokens: 0 },
+  })),
 }));
 
 vi.mock('@pi-code/extension/core/settings', () => ({
@@ -65,7 +69,7 @@ vi.mock('@pi-code/extension/structures/chat-command/invocation', async (importOr
 }));
 vi.mock('@pi-code/extension/structures/chat-session/session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pi-code/extension/structures/chat-session/session')>()),
-  loadSessionTranscript: mocks.loadSessionTranscript,
+  transcriptForSession: mocks.transcriptForSession,
 }));
 
 function makeFakeWebview(): Webview {
@@ -512,7 +516,8 @@ describe('Runtime compaction', () => {
     const session = makeCompactSession(async () => ({ estimatedTokensAfter: 123 }));
     session.getContextUsage = () => ({ tokens: 900, contextWindow: 1000, percent: 90 });
     mocks.createSession.mockResolvedValue({ session, services: SERVICES });
-    mocks.loadSessionTranscript.mockReturnValue({
+    mocks.transcriptForSession.mockReturnValue({
+      entries: [],
       messages: [{ id: 'm1', sender: 'user', text: 'hi', timestamp: 1 }],
       stats: { contextTokens: 999 },
     });
@@ -629,7 +634,8 @@ describe('Runtime compaction', () => {
     };
     (session as any).settingsManager = settingsManager;
     mocks.createSession.mockResolvedValue({ session, services: SERVICES });
-    mocks.loadSessionTranscript.mockReturnValue({
+    mocks.transcriptForSession.mockReturnValue({
+      entries: [],
       messages: [{ id: 'm1', sender: 'user', text: 'hi', timestamp: 1 }],
       stats: { contextTokens: 999 },
     });
@@ -801,7 +807,8 @@ describe('Runtime compaction before turns', () => {
     newSession.sessionFile = branchedPath;
     newSession.sessionManager = { appendMessage: vi.fn(() => 'persisted-id'), getBranch: () => [] };
     mocks.createSession.mockResolvedValueOnce({ session: newSession, services: SERVICES });
-    mocks.loadSessionTranscript.mockReturnValue({
+    mocks.transcriptForSession.mockReturnValue({
+      entries: [],
       messages: [{ id: 'm1', sender: 'user', text: 'forked hi', timestamp: 1 }],
       stats: { contextTokens: 50 },
     });

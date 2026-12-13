@@ -1,10 +1,15 @@
+interface MapConcurrentOptions<R> {
+  readonly signal?: AbortSignal;
+  readonly onResult?: (results: readonly (R | undefined)[]) => void;
+}
+
 export async function mapConcurrent<T, R>(
   items: readonly T[],
   limit: number,
-  signal: AbortSignal | undefined,
   run: (item: T) => Promise<R>,
-  onResult?: (results: readonly (R | undefined)[]) => void,
+  options: MapConcurrentOptions<R> = {},
 ): Promise<Array<R | undefined>> {
+  const { signal, onResult } = options;
   const results: (R | undefined)[] = Array(items.length);
   let nextIndex = 0;
 

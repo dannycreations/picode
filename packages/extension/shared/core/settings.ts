@@ -281,7 +281,7 @@ export function defaultSettingValue<K extends SettingKey>(key: K): AppSettings[K
   return (Array.isArray(fallback) ? [...fallback] : fallback) as AppSettings[K];
 }
 
-export function coerceSetting<K extends SettingKey>(key: K, value: unknown): AppSettings[K] {
+function coerceSetting<K extends SettingKey>(key: K, value: unknown): AppSettings[K] {
   const spec = getSettingSpec(key);
 
   switch (spec.type) {

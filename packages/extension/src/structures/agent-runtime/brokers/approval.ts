@@ -1,12 +1,12 @@
 import { createRequestRegistry } from '@pi-code/extension/structures/agent-runtime/brokers/registry';
 import { logger } from '@pi-code/shared/core/logger';
 
-import type { ToolName } from '@pi-code/shared/core/types';
+import type { ToolArguments, ToolName } from '@pi-code/shared/core/types';
 
 interface ApprovalRequest {
   readonly id: string;
   readonly toolName: ToolName;
-  readonly args: unknown;
+  readonly args: ToolArguments;
   readonly toolCallId?: string;
 }
 
@@ -25,7 +25,7 @@ export function setApprovalPresenter(next: ApprovalPresenter): () => void {
   };
 }
 
-export function requestApproval(toolName: ToolName, toolCallId: string, args: unknown, parentToolCallId?: string): Promise<boolean> {
+export function requestApproval(toolName: ToolName, toolCallId: string, args: ToolArguments, parentToolCallId?: string): Promise<boolean> {
   const currentPresenter = presenter;
   if (!currentPresenter) {
     logger.error('Approval requested before an approval presenter was registered. Denying the tool call.');

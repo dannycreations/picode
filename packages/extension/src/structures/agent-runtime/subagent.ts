@@ -140,7 +140,7 @@ function collectUsage(session: AgentSession): SubagentUsage {
     usages.push(message.usage);
   }
   const { tokensIn, tokensOut, totalCost } = sumUsages(usages);
-  return { turns, tokensIn, tokensOut, cost: totalCost };
+  return { turns, tokensIn, tokensOut, totalCost };
 }
 
 async function applyDelegationSettings(session: AgentSession, runtime: ModelRuntime, inherited: Model<Api> | undefined): Promise<void> {

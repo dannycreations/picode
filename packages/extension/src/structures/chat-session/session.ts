@@ -1,7 +1,6 @@
 import { contentText, uuidv7 } from '@earendil-works/pi-ai';
 import { calculateContextTokens, getLastAssistantUsage, getLatestCompactionEntry } from '@earendil-works/pi-coding-agent';
 
-import { toBase64DataUrl } from '@pi-code/extension/utilities/codec';
 import { logger } from '@pi-code/shared/core/logger';
 import { findReplaceableFailedRequest, resolveContextLimit, toolResultFields } from '@pi-code/shared/utilities/common';
 import { parseTextAttachment } from '@pi-code/shared/utilities/markdown';
@@ -25,7 +24,7 @@ function joinThinking(parts: readonly MessageContentPart[]): string {
 
 function collectImageAttachments(parts: readonly MessageContentPart[]): Attachment[] {
   return parts.flatMap((part): Attachment[] =>
-    part.type === 'image' ? [{ kind: 'image', dataUrl: toBase64DataUrl(part.data, part.mimeType) }] : [],
+    part.type === 'image' ? [{ kind: 'image', dataUrl: `data:${part.mimeType};base64,${part.data}` }] : [],
   );
 }
 
@@ -139,8 +138,6 @@ function appendMessage(
           cancelled: msg.cancelled,
           resultText: msg.output,
           duration: 0,
-          startedAt: timestamp,
-          finishedAt: timestamp,
         }),
         timestamp,
       });
@@ -235,15 +232,9 @@ function patchToolCall(
   result[index] = {
     ...existing,
     ...toolResultFields({
-      cancelled: details?.cancelled,
+      ...details,
       isError: msg.isError,
-      diff: details?.diff,
       resultText,
-      duration: details?.duration,
-      todos: details?.todos,
-      files: details?.files,
-      subtitle: details?.subtitle,
-      exitCode: details?.exitCode,
       priorExitCode: existing.exitCode,
       startedAt: existing.timestamp,
       finishedAt: timestamp,
@@ -312,10 +303,18 @@ export function loadSessionTranscript(entries: readonly SessionEntry[], contextL
   return { messages, stats };
 }
 
-export function loadSubagentTranscript(session: AgentSession, task: string): { messages: ChatMessage[]; stats: StatsData } {
+export function transcriptForSession(session: AgentSession): {
+  readonly entries: readonly SessionEntry[];
+  readonly messages: ChatMessage[];
+  readonly stats: StatsData;
+} {
   const entries = session.sessionManager.getBranch();
   const context = resolveContextLimit(session.model?.contextWindow);
-  const { messages, stats } = loadSessionTranscript(entries, context);
+  return { entries, ...loadSessionTranscript(entries, context) };
+}
+
+export function loadSubagentTranscript(session: AgentSession, task: string): { messages: ChatMessage[]; stats: StatsData } {
+  const { entries, messages, stats } = transcriptForSession(session);
 
   // The child receives the agent's standing instructions and the brief as one
   // prompt, so the first user row shows only the brief the user delegated.

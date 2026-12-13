@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 
-import { require, resolveBin } from '../../extension/scripts/lib/build-bin.ts';
+import { resolveBin } from '../../extension/scripts/lib/build-bin.ts';
+
+const require = createRequire(import.meta.url);
 
 const packageDir = resolve(import.meta.dirname, '..');
 const distDir = join(packageDir, 'dist');

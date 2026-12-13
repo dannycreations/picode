@@ -91,12 +91,9 @@ export const readFileTool = defineTool({
       // copy the whole result once per file.
       const reported = new Set<number>();
 
-      const sections = await mapConcurrent(
-        params.files,
-        settings.maxConcurrentFileReads,
+      const sections = await mapConcurrent(params.files, settings.maxConcurrentFileReads, (file) => readFileSection(ctx.cwd, file, perFileLimits), {
         signal,
-        (file) => readFileSection(ctx.cwd, file, perFileLimits),
-        (partial) => {
+        onResult: (partial) => {
           const finished: string[] = [];
           for (let index = 0; index < partial.length; index++) {
             const section = partial[index];
@@ -107,7 +104,7 @@ export const readFileTool = defineTool({
           if (finished.length === 0) return;
           onUpdate?.(toolResult(finished.join('\n\n')));
         },
-      );
+      });
 
       if (signal?.aborted) {
         return toolError('Error: read operation was aborted.');

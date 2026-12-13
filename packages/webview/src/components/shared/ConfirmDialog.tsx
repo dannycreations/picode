@@ -11,8 +11,8 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   readonly variant?: 'secondary' | 'danger';
 }
 
-export const DELETE_TASK_TITLE = 'Delete Task';
-export const DELETE_TASK_DESCRIPTION = 'Are you sure you want to delete this task?';
+const DELETE_TASK_TITLE = 'Delete Task';
+const DELETE_TASK_DESCRIPTION = 'Are you sure you want to delete this task?';
 
 interface ConfirmDialogProps {
   readonly isOpen: boolean;
@@ -127,5 +127,26 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
       </div>
     </div>,
     document.body,
+  );
+};
+
+interface DeleteTasksDialogProps {
+  readonly paths: readonly string[] | null;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}
+
+export const DeleteTasksDialog: FC<DeleteTasksDialogProps> = ({ paths, onConfirm, onCancel }) => {
+  return (
+    <ConfirmDialog
+      isOpen={paths !== null}
+      title={paths && paths.length > 1 ? 'Delete Tasks' : DELETE_TASK_TITLE}
+      description={paths && paths.length > 1 ? `Are you sure you want to delete ${paths.length} selected tasks?` : DELETE_TASK_DESCRIPTION}
+      onConfirm={() => {
+        onConfirm();
+        onCancel();
+      }}
+      onCancel={onCancel}
+    />
   );
 };

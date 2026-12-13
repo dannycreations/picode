@@ -7,7 +7,8 @@ import {
   takeSubagentUsage,
   unregisterLiveSubagent,
 } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
-import { mapEvent, toolResultText, toSubagentEvent } from '@pi-code/extension/structures/agent-runtime/event';
+import { mapEvent, toolResultText } from '@pi-code/extension/structures/agent-runtime/event';
+import { isSubagentEvent } from '@pi-code/shared/core/protocol';
 
 describe('toolResultText', () => {
   it('passes a plain string result through unchanged', () => {
@@ -119,7 +120,7 @@ describe('mapEvent', () => {
   it('folds recorded sub-agent spend into the settled header exactly once', () => {
     registerLiveSubagent('call-1', 'find files', 'find the leak');
     attachLiveSubagentSession('call-1', { sessionId: 'settle-session', dispose: () => {} } as any);
-    recordSubagentUsage('settle-session', { turns: 2, tokensIn: 10, tokensOut: 20, cost: 0.3 });
+    recordSubagentUsage('settle-session', { turns: 2, tokensIn: 10, tokensOut: 20, totalCost: 0.3 });
     try {
       const first = mapEvent({ type: 'agent_settled' } as any, makeSession({ sessionId: 'settle-session' }), null);
       expect(first.message).toMatchObject({
@@ -210,27 +211,19 @@ describe('mapEvent', () => {
   });
 });
 
-describe('toSubagentEvent', () => {
-  it('passes a tool event through unchanged', () => {
-    const message = toSubagentEvent({
-      type: 'tool_execution_start',
-      payload: { id: 'call-1', tool_name: 'read_file', arguments: { path: 'a.ts' } },
-    });
-
-    expect(message).toEqual({
-      type: 'tool_execution_start',
-      payload: { id: 'call-1', tool_name: 'read_file', arguments: { path: 'a.ts' } },
-    });
+describe('isSubagentEvent', () => {
+  it('accepts the events a sub-agent session can show', () => {
+    expect(
+      isSubagentEvent({
+        type: 'tool_execution_start',
+        payload: { id: 'call-1', tool_name: 'read_file', arguments: { path: 'a.ts' } },
+      }),
+    ).toBe(true);
+    expect(isSubagentEvent({ type: 'stream_delta', payload: { text: 'hello' } })).toBe(true);
   });
 
   it('rejects an event the sub-agent session cannot show', () => {
-    expect(toSubagentEvent({ type: 'compaction_start' })).toBeNull();
-    expect(toSubagentEvent({ type: 'history_data', payload: { scope: 'current', epoch: 1, items: [] } })).toBeNull();
-  });
-
-  it('passes a stream event through unchanged', () => {
-    const message = toSubagentEvent({ type: 'stream_delta', payload: { text: 'hello' } });
-
-    expect(message).toEqual({ type: 'stream_delta', payload: { text: 'hello' } });
+    expect(isSubagentEvent({ type: 'compaction_start' })).toBe(false);
+    expect(isSubagentEvent({ type: 'history_data', payload: { scope: 'current', epoch: 1, items: [] } })).toBe(false);
   });
 });

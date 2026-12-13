@@ -22,11 +22,16 @@ interface MermaidBlockProps {
 
 export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
   const [showModal, setShowModal] = useState(false);
-  const [modalViewMode, setModalViewMode] = useState<ViewMode>('diagram');
+  const [initialModalMode, setInitialModalMode] = useState<ViewMode>('diagram');
   const [isErrorExpanded, setIsErrorExpanded] = useState(false);
 
   const { ref: rootRef, hasBeenVisible } = useInViewport<HTMLDivElement>();
   const { svgContent, isLoading, error } = useMermaidRender(code, hasBeenVisible);
+
+  const openModal = (mode: ViewMode): void => {
+    setInitialModalMode(mode);
+    setShowModal(true);
+  };
 
   const handleSave = async (e: MouseEvent) => {
     e.stopPropagation();
@@ -88,21 +93,14 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
               'min-h-[20px] transition-opacity duration-200 cursor-pointer flex justify-center max-h-[300px] p-4 w-full',
               isLoading ? 'opacity-30' : 'opacity-100',
             )}
-            onClick={() => setShowModal(true)}
+            onClick={() => openModal('diagram')}
             dangerouslySetInnerHTML={{ __html: svgContent }}
           />
 
           {!isLoading && (
             <div className="hidden group-hover:flex absolute bottom-2 right-2 gap-1 bg-vscode-editor-background/90 border border-vscode-editorGroup-border rounded p-0.5 z-10">
-              <IconButton icon="zoom-in" tooltip="Zoom diagram" onClick={() => setShowModal(true)} />
-              <IconButton
-                icon="code"
-                tooltip="View source"
-                onClick={() => {
-                  setModalViewMode('code');
-                  setShowModal(true);
-                }}
-              />
+              <IconButton icon="zoom-in" tooltip="Zoom diagram" onClick={() => openModal('diagram')} />
+              <IconButton icon="code" tooltip="View source" onClick={() => openModal('code')} />
               <Tooltip content="Copy source">
                 <CopyButton text={code} />
               </Tooltip>
@@ -117,8 +115,7 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
           <MermaidModal
             code={code}
             svgContent={svgContent}
-            modalViewMode={modalViewMode}
-            setModalViewMode={setModalViewMode}
+            initialViewMode={initialModalMode}
             onClose={() => setShowModal(false)}
             onSave={handleSave}
           />,

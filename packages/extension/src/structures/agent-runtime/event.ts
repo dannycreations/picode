@@ -2,11 +2,10 @@ import { uuidv7 } from '@earendil-works/pi-ai';
 
 import { SPAWN_SUBAGENT_TOOL_NAME, takeSubagentUsage } from '@pi-code/extension/structures/agent-runtime/brokers/subagent';
 import { logger } from '@pi-code/shared/core/logger';
-import { isSubagentEvent } from '@pi-code/shared/core/protocol';
 import { resolveContextLimit } from '@pi-code/shared/utilities/common';
 
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
-import type { ExtensionToWebviewMessage, SubagentEvent } from '@pi-code/shared/core/protocol';
+import type { ExtensionToWebviewMessage } from '@pi-code/shared/core/protocol';
 import type { StatsData, ToolName, ToolResultDetails } from '@pi-code/shared/core/types';
 
 interface ToolResultPart {
@@ -145,19 +144,16 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
 
     case 'tool_execution_end': {
       const toolResult = event.result as { details?: ToolResultDetails } | undefined;
-      const details = toolResult?.details;
+      // The wire fields are the details fields under their own names, plus the
+      // snake-case exit code, so the details spread instead of being relisted.
+      const { exitCode, ...details } = toolResult?.details ?? {};
       return done({
         type: 'tool_execution_end',
         payload: {
           id: event.toolCallId,
           result: toolResultText(event.result),
-          diff: details?.diff,
-          duration: details?.duration,
-          todos: details?.todos,
-          files: details?.files,
-          subtitle: details?.subtitle,
-          exit_code: details?.exitCode,
-          cancelled: details?.cancelled,
+          ...details,
+          exit_code: exitCode,
           is_error: event.isError,
         },
       });
@@ -177,7 +173,7 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
           ...stats,
           tokensIn: stats.tokensIn + child.tokensIn,
           tokensOut: stats.tokensOut + child.tokensOut,
-          totalCost: stats.totalCost + child.cost,
+          totalCost: stats.totalCost + child.totalCost,
         },
       });
     }
@@ -191,10 +187,6 @@ export function mapEvent(event: AgentSessionEvent, session: AgentSession, apiReq
       logger.debug(`Ignoring unmapped agent session event: ${event.type}`);
       return done(null);
   }
-}
-
-export function toSubagentEvent(message: ExtensionToWebviewMessage): SubagentEvent | null {
-  return isSubagentEvent(message) ? message : null;
 }
 
 export function createStats(session: AgentSession): StatsData | undefined {
