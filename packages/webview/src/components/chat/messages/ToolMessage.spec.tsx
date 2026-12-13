@@ -1,12 +1,16 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { defaultSettings } from '@pi-code/shared/core/settings';
-import { ToolMessage } from '@pi-code/webview/components/chat/messages/ToolMessage';
+import { defaultSettingValue, SETTING_KEYS } from '@pi-code/shared/core/settings';
+import { formatDuration, ToolMessage } from '@pi-code/webview/components/chat/messages/ToolMessage';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { AppSettings } from '@pi-code/shared/core/settings';
 import type { ToolChatMessage } from '@pi-code/shared/core/types';
+
+function makeSettings(): AppSettings {
+  return Object.fromEntries(SETTING_KEYS.map((key) => [key, defaultSettingValue(key)])) as AppSettings;
+}
 
 const subagentMessage: ToolChatMessage = {
   id: 'call-1',
@@ -70,7 +74,7 @@ const writeMessage: ToolChatMessage = {
 // The settings snapshot the store holds is complete, so a test starts from the
 // schema defaults and overrides only the lists it cares about.
 function settingsWith(allowed: string[], denied: string[]): AppSettings {
-  return { ...defaultSettings(), allowedWritePaths: allowed, deniedWritePaths: denied };
+  return { ...makeSettings(), allowedWritePaths: allowed, deniedWritePaths: denied };
 }
 
 describe('ToolMessage auto-approval patterns', () => {
@@ -104,5 +108,15 @@ describe('ToolMessage auto-approval patterns', () => {
       type: 'update_settings',
       settings: { allowedWritePaths: ['app.ts'], deniedWritePaths: [] },
     });
+  });
+});
+
+describe('formatDuration', () => {
+  it('formats elapsed time as mm:ss', () => {
+    expect(formatDuration(0)).toBe('00:00');
+    expect(formatDuration(5)).toBe('00:05');
+    expect(formatDuration(65)).toBe('01:05');
+    expect(formatDuration(599)).toBe('09:59');
+    expect(formatDuration(-3)).toBe('00:00');
   });
 });

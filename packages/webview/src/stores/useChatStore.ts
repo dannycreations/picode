@@ -20,7 +20,6 @@ import {
   upsertToolRow,
   withToolSections,
 } from '@pi-code/webview/helpers/messages';
-import { resolveThinkingLevel } from '@pi-code/webview/utilities/common';
 
 import type { RefObject } from 'react';
 import type { WebviewApi as InternalWebviewApi } from 'vscode-webview';
@@ -121,8 +120,8 @@ interface ChatState {
   readonly selectedThinkingLevel: ModelThinkingLevel | null;
   readonly scope: HistoryScope;
   readonly historyByScope: Record<HistoryScope, HistoryItem[]>;
-  readonly searchResults: string[];
-  readonly commitResults: CommitItem[] | null;
+  readonly searchResults: { readonly query: string; readonly paths: readonly string[] } | null;
+  readonly commitResults: { readonly query: string; readonly commits: readonly CommitItem[] } | null;
   readonly openedSettingsFromHistory: boolean;
   readonly activeWorkspace: string;
   readonly workspaceFolders: WorkspaceFolderItem[];
@@ -138,11 +137,19 @@ interface ChatState {
   readonly appendToInput: (text: string) => void;
   readonly selectWorkspace: (path: string) => void;
   readonly closeSubagentSession: () => void;
-  readonly openFile: (text: string, values?: { line?: number; diff?: boolean }) => void;
-  readonly cancelToolCall: (toolCallId: string) => void;
 }
 
 const NO_MODEL: ModelSelection = { id: 'unknown', provider: DEFAULT_APP_ID };
+
+export function resolveThinkingLevel(
+  levels: readonly ModelThinkingLevel[],
+  preferred: ModelThinkingLevel | null | undefined,
+): ModelThinkingLevel | null {
+  if (preferred && levels.includes(preferred)) return preferred;
+  if (levels.length === 0) return null;
+  if (levels.includes('medium')) return 'medium';
+  return levels.find((level) => level !== 'off') ?? levels[0];
+}
 
 function toSelection(model: ModelItem | ModelSelection | undefined): ModelSelection {
   return model ? { id: model.id, provider: model.provider } : NO_MODEL;
@@ -449,12 +456,12 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
     search_results: (msg) => {
       if (msg.payload.query === latestSearchQuery) {
-        set({ searchResults: msg.payload.paths });
+        set({ searchResults: { query: msg.payload.query, paths: msg.payload.paths } });
       }
     },
     commit_results: (msg) => {
       if (msg.payload.query === latestCommitQuery) {
-        set({ commitResults: msg.payload.commits });
+        set({ commitResults: { query: msg.payload.query, commits: msg.payload.commits } });
       }
     },
     workspace_data: (msg) => {
@@ -491,7 +498,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     selectedThinkingLevel: null,
     scope: 'current',
     historyByScope: scopedRecord<HistoryItem[]>(() => []),
-    searchResults: [],
+    searchResults: null,
     commitResults: null,
     openedSettingsFromHistory: false,
     activeWorkspace: '',
@@ -599,7 +606,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       set({
         activeWorkspace: path,
         historyByScope: scopedRecord<HistoryItem[]>(() => []),
-        searchResults: [],
+        searchResults: null,
         commitResults: null,
       });
       get().send({ type: 'select_workspace', path });
@@ -609,14 +616,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     closeSubagentSession: () => {
       get().send({ type: 'close_subagent_session' });
       set({ subagent: null, view: 'chat' });
-    },
-
-    openFile: (text, values) => {
-      get().send({ type: 'open_file', text, values });
-    },
-
-    cancelToolCall: (toolCallId) => {
-      get().send({ type: 'cancel_tool_call', tool_call_id: toolCallId });
     },
   };
 });

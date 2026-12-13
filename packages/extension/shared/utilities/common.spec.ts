@@ -7,8 +7,9 @@ import {
   elapsedSeconds,
   findReplaceableFailedRequest,
   hasVisibleOutput,
-  remainingSeconds,
+  relativeToWorkspace,
   resolveContextLimit,
+  setBounded,
   splitOnOccurrences,
   standardizePath,
   toolResultFields,
@@ -65,14 +66,24 @@ describe('elapsedSeconds', () => {
   });
 });
 
-describe('remainingSeconds', () => {
-  it('rounds a millisecond wait up to whole seconds', () => {
-    expect(remainingSeconds(2500, 0)).toBe(3);
-    expect(remainingSeconds(2000, 0)).toBe(2);
+describe('setBounded', () => {
+  it('evicts the oldest entry when a new key exceeds the limit', () => {
+    const cache = new Map<string, number>();
+    setBounded(cache, 'a', 1, 2);
+    setBounded(cache, 'b', 2, 2);
+    setBounded(cache, 'c', 3, 2);
+    expect([...cache.keys()]).toEqual(['b', 'c']);
   });
 
-  it('clamps a passed deadline to zero', () => {
-    expect(remainingSeconds(0, 1000)).toBe(0);
+  it('keeps every entry when an existing key is updated at the limit', () => {
+    const cache = new Map<string, number>();
+    setBounded(cache, 'a', 1, 2);
+    setBounded(cache, 'b', 2, 2);
+    setBounded(cache, 'a', 10, 2);
+    expect([...cache.entries()]).toEqual([
+      ['a', 10],
+      ['b', 2],
+    ]);
   });
 });
 
@@ -230,5 +241,35 @@ describe('toolResultFields', () => {
   it('leaves duration unset when no span was measured', () => {
     expect(toolResultFields({ resultText: 'done' }).duration).toBeUndefined();
     expect(toolResultFields({ startedAt: 1_000 }).duration).toBeUndefined();
+  });
+});
+
+describe('relativeToWorkspace', () => {
+  it('returns the normalized path when no workspace root is known', () => {
+    expect(relativeToWorkspace('c:/abc/def/ghi/tes.txt', '')).toBe('c:/abc/def/ghi/tes.txt');
+  });
+
+  it('strips the workspace root to a relative label', () => {
+    expect(relativeToWorkspace('c:/abc/def/ghi/tes.txt', 'c:/abc/def')).toBe('ghi/tes.txt');
+  });
+
+  it('accepts a trailing slash on the workspace root', () => {
+    expect(relativeToWorkspace('c:/abc/def/ghi/tes.txt', 'c:/abc/def/')).toBe('ghi/tes.txt');
+  });
+
+  it('normalizes backslash roots and paths', () => {
+    expect(relativeToWorkspace('c:\\abc\\def\\ghi\\tes.txt', 'c:\\abc\\def')).toBe('ghi/tes.txt');
+  });
+
+  it('matches a Windows drive letter regardless of case', () => {
+    expect(relativeToWorkspace('C:/abc/def/ghi/tes.txt', 'c:/abc/def')).toBe('ghi/tes.txt');
+  });
+
+  it('leaves POSIX paths that differ only by case untouched', () => {
+    expect(relativeToWorkspace('/home/user/Project/file.ts', '/home/user/project')).toBe('/home/user/Project/file.ts');
+  });
+
+  it('leaves paths outside the workspace untouched', () => {
+    expect(relativeToWorkspace('c:/abc/other/file.ts', 'c:/abc/def')).toBe('c:/abc/other/file.ts');
   });
 });

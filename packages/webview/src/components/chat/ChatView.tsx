@@ -48,7 +48,6 @@ export const ChatView: FC = () => {
   const models = useChatStore((state) => state.models);
   const settings = useChatStore((state) => state.settings);
   const selectedModel = useChatStore((state) => state.selectedModel);
-  const compact = useChatStore((state) => state.compact);
   const closeSubagentSession = useChatStore((state) => state.closeSubagentSession);
   const selectedModelItem = findModel(models, selectedModel);
   const supportsImages = selectedModelItem?.supportsImages ?? false;
@@ -173,10 +172,8 @@ export const ChatView: FC = () => {
   });
 
   const scrollToRow = useCallback((index: number) => virtualizer.scrollToIndex(index, { align: 'center' }), [virtualizer]);
-  const { searchOpen, openSearch, closeSearch, searchQuery, setSearchQuery, totalMatches, activeMatch, searchContexts, goToMatch } = useChatSearch(
-    renderItems,
-    scrollToRow,
-  );
+  const chatSearch = useChatSearch(renderItems, scrollToRow);
+  const { searchOpen, openSearch, searchContexts } = chatSearch;
 
   const loadSession = useCallback(
     (item: HistoryItem) => {
@@ -252,54 +249,18 @@ export const ChatView: FC = () => {
       {displayedTask ? (
         searchOpen ? (
           <div className="py-2 px-3.5 border-b border-vscode-editorGroup-border/30 bg-vscode-sideBar-background shrink-0 select-none">
-            <ChatSearchBar
-              query={searchQuery}
-              matchCount={totalMatches}
-              activeMatchNumber={totalMatches > 0 ? activeMatch + 1 : 0}
-              onChange={setSearchQuery}
-              onPrev={() => goToMatch(-1)}
-              onNext={() => goToMatch(1)}
-              onClose={closeSearch}
-            />
+            <ChatSearchBar search={chatSearch} />
           </div>
         ) : (
           <ChatHeader
-            title={displayedTask.title}
-            label={isSubagentView ? 'Sub-agent' : 'Task'}
-            closeTooltip={isSubagentView ? 'Close sub-agent session' : 'Close task'}
-            tokensIn={displayedTask.tokensIn}
-            tokensOut={displayedTask.tokensOut}
-            cacheWrites={displayedTask.cacheWrites}
-            cacheReads={displayedTask.cacheReads}
-            totalCost={displayedTask.totalCost}
-            contextTokens={displayedTask.contextTokens}
-            todos={activeTaskTodos}
+            task={displayedTask}
             contextLimit={isSubagentView ? displayedTask.contextLimit : selectedModelContextWindow}
+            todos={activeTaskTodos}
+            isRunning={displayedIsRunning}
+            isSubagentView={isSubagentView}
             onClose={isSubagentView ? closeSubagentSession : handleCloseTaskReturn}
-            onCompact={isSubagentView ? undefined : compact}
-            onExport={!isSubagentView && displayedTask.path ? () => exportSession({ id: displayedTask.id, path: displayedTask.path }) : undefined}
-            onDelete={
-              !isSubagentView && displayedTask.path
-                ? () => {
-                    if (displayedTask.path) setDeleteConfirmPaths([displayedTask.path]);
-                  }
-                : undefined
-            }
-            onViewRaw={!isSubagentView ? () => viewRaw(displayedTask.path) : undefined}
-            onArchive={
-              !isSubagentView
-                ? () => {
-                    if (displayedTask.path)
-                      useChatStore
-                        .getState()
-                        .send({ type: 'archive_session', path: displayedTask.path, id: displayedTask.id, title: displayedTask.title });
-                  }
-                : undefined
-            }
-            isArchived={displayedTask.isArchived}
-            archiveDisabled={displayedIsRunning || !displayedTask.path}
-            deleteDisabled={displayedIsRunning}
             onSearchOpen={openSearch}
+            onRequestDelete={(path) => setDeleteConfirmPaths([path])}
           />
         )
       ) : (
@@ -393,7 +354,7 @@ export const ChatView: FC = () => {
           isSubagentView
             ? () => {
                 const open = useChatStore.getState().subagent;
-                if (open) useChatStore.getState().cancelToolCall(open.toolCallId);
+                if (open) useChatStore.getState().send({ type: 'cancel_tool_call', tool_call_id: open.toolCallId });
               }
             : handleCancelTask
         }

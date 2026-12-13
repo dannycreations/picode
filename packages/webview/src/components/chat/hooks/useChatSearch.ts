@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { countOccurrences } from '@pi-code/shared/utilities/common';
-import { getMessageSearchText, resolveActiveMatch } from '@pi-code/webview/components/chat/helpers/search';
 import { SEARCH_HIT_ACTIVE_CLASS } from '@pi-code/webview/components/shared/Highlight';
+import { getQuestionView } from '@pi-code/webview/helpers/questions';
 
 import type { ChatMessage } from '@pi-code/shared/core/types';
 import type { SearchContext } from '@pi-code/webview/components/shared/Highlight';
 
-interface UseChatSearchReturn {
+export interface UseChatSearchReturn {
   readonly searchOpen: boolean;
   readonly openSearch: () => void;
   readonly closeSearch: () => void;
@@ -17,6 +17,38 @@ interface UseChatSearchReturn {
   readonly activeMatch: number;
   readonly searchContexts: SearchContext[];
   readonly goToMatch: (direction: 1 | -1) => void;
+}
+
+export function resolveActiveMatch(selection: { readonly query: string; readonly index: number }, query: string, totalMatches: number): number {
+  if (selection.query === query && selection.index >= 0 && selection.index < totalMatches) return selection.index;
+  return totalMatches > 0 ? 0 : -1;
+}
+
+export function getMessageSearchText(message: ChatMessage): string {
+  switch (message.sender) {
+    case 'assistant': {
+      const parts: string[] = [];
+      if (message.reasoning) parts.push(message.reasoning);
+      if (message.text) parts.push(message.text);
+      return parts.join('\n');
+    }
+    case 'tool': {
+      // Only ask_question tool rows receive search highlighting (every other
+      // tool renders through ToolMessage, which gets no search context), so
+      // counting the others would send navigation to unhighlighted rows.
+      if (message.toolName !== 'ask_question') return '';
+      const view = getQuestionView(message);
+      return [view.question, view.answer].filter(Boolean).join('\n');
+    }
+    case 'error':
+      return message.errorMessage || message.text || '';
+    // An API request row draws fixed labels rather than its message text, so
+    // counting it would send navigation to a row with nothing to highlight.
+    case 'api_request':
+      return '';
+    default:
+      return message.text || '';
+  }
 }
 
 export function useChatSearch(renderItems: readonly ChatMessage[], scrollToRow: (index: number) => void): UseChatSearchReturn {

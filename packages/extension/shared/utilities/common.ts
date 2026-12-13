@@ -19,6 +19,19 @@ export function isWindowsAbsolutePath(path: string): boolean {
   return /^[a-z]:\//i.test(path);
 }
 
+export function relativeToWorkspace(path: string, root: string): string {
+  const normPath = normalizeSeparators(path);
+  const normRoot = normalizeSeparators(root).replace(/\/+$/, '');
+  if (normRoot === '') return normPath;
+
+  const rootWithSlash = `${normRoot}/`;
+  const inside = isWindowsAbsolutePath(normRoot)
+    ? normPath.length >= rootWithSlash.length && normPath.slice(0, rootWithSlash.length).toLowerCase() === rootWithSlash.toLowerCase()
+    : normPath.startsWith(rootWithSlash);
+
+  return inside ? normPath.slice(rootWithSlash.length) : normPath;
+}
+
 export function escapeRegExp(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -53,7 +66,7 @@ export function resolveContextLimit(contextWindow: number | undefined): number {
 }
 
 export function setBounded<K, V>(cache: Map<K, V>, key: K, value: V, limit: number): void {
-  if (cache.size >= limit) {
+  if (!cache.has(key) && cache.size >= limit) {
     const oldest = cache.keys().next();
     if (!oldest.done) cache.delete(oldest.value);
   }
@@ -117,10 +130,6 @@ export function formatCost(cost: number): string {
 
 export function elapsedSeconds(start: number, end: number = Date.now()): number {
   return Math.max(0, Math.round((end - start) / 1000));
-}
-
-export function remainingSeconds(deadline: number, now: number = Date.now()): number {
-  return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
 interface ToolResultFields {

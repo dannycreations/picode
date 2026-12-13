@@ -19,26 +19,22 @@ import { TodoHeader } from '@pi-code/webview/components/chat/TodoView';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { TaskActions } from '@pi-code/webview/components/shared/TaskActions';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
+import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { FC, KeyboardEvent, MouseEvent } from 'react';
-import type { StatsData } from '@pi-code/shared/core/types';
+import type { ActiveTaskState } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
+import type { UseChatSearchReturn } from '@pi-code/webview/components/chat/hooks/useChatSearch';
 
-interface ChatHeaderProps extends StatsData {
-  readonly title: string;
-  readonly label: string;
+interface ChatHeaderProps {
+  readonly task: ActiveTaskState;
+  readonly contextLimit: number;
   readonly todos?: TodoItem[];
+  readonly isRunning: boolean;
+  readonly isSubagentView: boolean;
   readonly onClose: () => void;
-  readonly closeTooltip: string;
-  readonly onCompact?: () => void;
-  readonly onExport?: () => void;
-  readonly onDelete?: () => void;
-  readonly onViewRaw?: () => void;
-  readonly onArchive?: () => void;
-  readonly isArchived?: boolean;
-  readonly archiveDisabled?: boolean;
-  readonly deleteDisabled?: boolean;
   readonly onSearchOpen: () => void;
+  readonly onRequestDelete: (path: string) => void;
 }
 
 const ContextProgressBar: FC<{ readonly percentage: number }> = ({ percentage }) => (
@@ -47,15 +43,11 @@ const ContextProgressBar: FC<{ readonly percentage: number }> = ({ percentage })
   </div>
 );
 
-export const ChatSearchBar: FC<{
-  readonly query: string;
-  readonly matchCount: number;
-  readonly activeMatchNumber: number;
-  readonly onChange: (query: string) => void;
-  readonly onPrev: () => void;
-  readonly onNext: () => void;
-  readonly onClose: () => void;
-}> = ({ query, matchCount, activeMatchNumber, onChange, onPrev, onNext, onClose }) => {
+export const ChatSearchBar: FC<{ readonly search: UseChatSearchReturn }> = ({ search }) => {
+  const { searchQuery: query, totalMatches: matchCount, activeMatch, setSearchQuery: onChange, goToMatch, closeSearch: onClose } = search;
+  const activeMatchNumber = matchCount > 0 ? activeMatch + 1 : 0;
+  const onPrev = (): void => goToMatch(-1);
+  const onNext = (): void => goToMatch(1);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasQuery = query.length > 0;
   const hasMatches = hasQuery && matchCount > 0;
@@ -114,29 +106,26 @@ export const ChatSearchBar: FC<{
 };
 
 export const ChatHeader: FC<ChatHeaderProps> = memo(
-  ({
-    title,
-    label,
-    tokensIn,
-    tokensOut,
-    cacheWrites = 0,
-    cacheReads = 0,
-    totalCost,
-    contextTokens,
-    contextLimit,
-    todos,
-    onClose,
-    onCompact,
-    onExport,
-    onDelete,
-    onViewRaw,
-    onArchive,
-    isArchived,
-    archiveDisabled,
-    deleteDisabled,
-    onSearchOpen,
-    closeTooltip,
-  }) => {
+  ({ task, contextLimit, todos, isRunning, isSubagentView, onClose, onSearchOpen, onRequestDelete }) => {
+    const { title, tokensIn, tokensOut, cacheWrites = 0, cacheReads = 0, totalCost, contextTokens } = task;
+    const label = isSubagentView ? 'Sub-agent' : 'Task';
+    const closeTooltip = isSubagentView ? 'Close sub-agent session' : 'Close task';
+    const isArchived = task.isArchived === true;
+    const path = task.path;
+
+    const onCompact = isSubagentView ? undefined : (): void => useChatStore.getState().compact();
+    const onExport = !isSubagentView && path ? (): void => useChatStore.getState().send({ type: 'export_session', path, id: task.id }) : undefined;
+    const onDelete = !isSubagentView && path ? (): void => onRequestDelete(path) : undefined;
+    const onViewRaw = isSubagentView
+      ? undefined
+      : (): void => {
+          if (path) useChatStore.getState().send({ type: 'view_raw_task', path });
+        };
+    const onArchive = isSubagentView
+      ? undefined
+      : (): void => {
+          if (path) useChatStore.getState().send({ type: 'archive_session', path, id: task.id, title });
+        };
     const [isExpanded, setIsExpanded] = useState(false);
 
     const contextPercentage = contextTokens === null ? null : Math.min(100, Math.round((contextTokens / contextLimit) * 100));
@@ -278,7 +267,7 @@ export const ChatHeader: FC<ChatHeaderProps> = memo(
                             <Tooltip content={isArchived ? 'Unarchive task' : 'Archive task'} side="bottom">
                               <button
                                 onClick={onArchive}
-                                disabled={archiveDisabled}
+                                disabled={isRunning || !path}
                                 className="icon-button opacity-80 hover:opacity-100 active:bg-vscode-list-hoverBackground/40 transition-opacity disabled:opacity-40 disabled:cursor-default"
                               >
                                 {isArchived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
@@ -293,7 +282,7 @@ export const ChatHeader: FC<ChatHeaderProps> = memo(
                             onExport={onExport}
                             onDelete={onDelete}
                             onViewRaw={onViewRaw}
-                            deleteDisabled={deleteDisabled}
+                            deleteDisabled={isRunning}
                           />
                         </div>
                       </div>

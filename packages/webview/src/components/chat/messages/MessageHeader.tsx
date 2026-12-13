@@ -2,9 +2,16 @@ import { cn } from 'cn';
 import { ChevronUp } from 'lucide-react';
 
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
-import { formatTime } from '@pi-code/webview/utilities/common';
 
 import type { FC, ReactNode } from 'react';
+
+export function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
 
 interface MessageHeaderProps {
   readonly icon: ReactNode;

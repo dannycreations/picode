@@ -3,22 +3,33 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ChatHeader } from '@pi-code/webview/components/chat/ChatHeader';
 
-import type { ComponentProps } from 'react';
+import type { ActiveTaskState } from '@pi-code/shared/core/types';
 
-const baseProps: Omit<ComponentProps<typeof ChatHeader>, 'contextTokens'> = {
-  title: 'Task',
-  label: 'Task',
-  tokensIn: 100,
-  tokensOut: 50,
-  totalCost: 0.1,
-  contextLimit: 1_000_000,
-  onClose: vi.fn(),
-  closeTooltip: 'Close',
-  onSearchOpen: vi.fn(),
-};
+function makeTask(contextTokens: number | null): ActiveTaskState {
+  return {
+    id: 'task-1',
+    title: 'Task',
+    messages: [],
+    tokensIn: 100,
+    tokensOut: 50,
+    totalCost: 0.1,
+    contextTokens,
+    contextLimit: 1_000_000,
+  };
+}
 
 function renderHeader(contextTokens: number | null): void {
-  render(<ChatHeader {...baseProps} contextTokens={contextTokens} />);
+  render(
+    <ChatHeader
+      task={makeTask(contextTokens)}
+      contextLimit={1_000_000}
+      isRunning={false}
+      isSubagentView={false}
+      onClose={vi.fn()}
+      onSearchOpen={vi.fn()}
+      onRequestDelete={vi.fn()}
+    />,
+  );
 }
 
 describe('ChatHeader context gauge', () => {

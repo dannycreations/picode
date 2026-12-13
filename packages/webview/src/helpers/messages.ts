@@ -1,5 +1,5 @@
 import { findReplaceableFailedRequest, hasVisibleOutput, setBounded } from '@pi-code/shared/utilities/common';
-import { buildToolSections, GROUP_TOOLS } from '@pi-code/webview/utilities/tool';
+import { buildToolSections, isGroupTool } from '@pi-code/webview/utilities/tool';
 
 import type { AssistantChatMessage, ChatMessage, ToolChatMessage, ToolSection } from '@pi-code/shared/core/types';
 import type { TodoItem } from '@pi-code/shared/utilities/todo';
@@ -31,7 +31,7 @@ export function withToolSections(messages: readonly ChatMessage[]): ChatMessage[
 }
 
 function canGroupTool(message: ChatMessage): message is ToolChatMessage {
-  if (message.sender !== 'tool' || message.toolName === undefined || !GROUP_TOOLS.has(message.toolName)) {
+  if (message.sender !== 'tool' || message.toolName === undefined || !isGroupTool(message.toolName)) {
     return false;
   }
   // A row that names the tool call it belongs to is nested under that row
@@ -216,10 +216,7 @@ export function patchRetryDeadline(messages: ChatMessage[], retryAt: number | un
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index];
     if (message.sender !== 'api_request') continue;
-    if (message.retryAt === retryAt) return messages;
-    const next = messages.slice();
-    next[index] = { ...message, retryAt };
-    return next;
+    return message.retryAt === retryAt ? messages : patchMessage(messages, message.id, { retryAt });
   }
   return messages;
 }
@@ -294,14 +291,10 @@ export function resolveApproval(messages: ChatMessage[], msgId: string, approved
 }
 
 export function patchLastAssistant(messages: ChatMessage[], patch: (message: AssistantChatMessage) => Partial<AssistantChatMessage>): ChatMessage[] {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
     if (message.sender !== 'assistant') continue;
-
-    const next = { ...message, ...patch(message) } as AssistantChatMessage;
-    const copy = messages.slice();
-    copy[i] = next;
-    return copy;
+    return patchMessage(messages, message.id, patch(message) as Partial<ChatMessage>);
   }
   return messages;
 }
@@ -314,25 +307,19 @@ export function appendAssistantDelta(messages: ChatMessage[], text: string | und
 }
 
 export function upsertToolRow(messages: ChatMessage[], id: string, patch: Partial<ToolChatMessage>): ChatMessage[] {
-  const existingIndex = messages.findIndex((message) => message.id === id);
-
-  const next = messages.map((message, index) => {
-    let updated = completeRunningTurn(message);
-    if (index === existingIndex) {
-      const patched = { ...updated, ...patch } as ToolChatMessage;
-      updated = { ...patched, toolSections: buildToolSections(patched) };
-    }
-    return updated;
+  const settled = patchEach(messages, (message) => {
+    const updated = completeRunningTurn(message);
+    return updated === message ? null : updated;
   });
 
-  if (existingIndex === -1) {
-    // A new tool row lands ahead of the queued replies, so the reply the user
-    // typed while the tool ran still shows below it.
-    const row: ToolChatMessage = { id, sender: 'tool', text: '', timestamp: Date.now(), ...patch };
-    next.splice(insertIndexAboveQueue(messages), 0, { ...row, toolSections: buildToolSections(row) });
+  if (settled.some((message) => message.id === id)) {
+    return patchToolRow(settled, id, () => patch);
   }
 
-  return next;
+  // A new tool row lands ahead of the queued replies, so the reply the user
+  // typed while the tool ran still shows below it.
+  const row: ToolChatMessage = { id, sender: 'tool', text: '', timestamp: Date.now(), ...patch };
+  return insertRow(settled, { ...row, toolSections: buildToolSections(row) });
 }
 
 export function patchToolRow(messages: ChatMessage[], id: string, patch: (target: ToolChatMessage) => Partial<ToolChatMessage>): ChatMessage[] {

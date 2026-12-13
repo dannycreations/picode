@@ -5,10 +5,11 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { visit } from 'unist-util-visit';
 
+import { splitOnOccurrences } from '@pi-code/shared/utilities/common';
 import { CodeBlock } from '@pi-code/webview/components/chat/CodeBlock';
-import { createSearchHighlightPlugin } from '@pi-code/webview/components/chat/helpers/search';
 import { MermaidBlock } from '@pi-code/webview/components/chat/markdown/MermaidBlock';
 import { CopyButton } from '@pi-code/webview/components/shared/CopyButton';
+import { SEARCH_HIT_ACTIVE_CLASS, SEARCH_HIT_CLASS } from '@pi-code/webview/components/shared/Highlight';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useThrottledValue } from '@pi-code/webview/hooks/useThrottledValue';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
@@ -88,7 +89,7 @@ const MarkdownLink: FC<{ href?: string; children?: ReactNode }> = ({ href, child
     if (isLocalPath) {
       e.preventDefault();
       const { filePath, line } = parseFileUri(href);
-      useChatStore.getState().openFile(filePath, line !== undefined ? { line } : undefined);
+      useChatStore.getState().send({ type: 'open_file', text: filePath, values: line !== undefined ? { line } : undefined });
     }
   };
 
@@ -150,26 +151,41 @@ const MARKDOWN_COMPONENTS: Components = {
   pre: MarkdownPre,
 };
 
-const MarkdownBlock = memo(({ markdown, search }: MarkdownProps) => {
-  const searchPlugin = useMemo(() => createSearchHighlightPlugin(search), [search?.query, search?.globalOffset, search?.activeIndex]);
-  const rehypePlugins = useMemo(() => {
-    const plugins: RehypePlugin[] = [];
-    const source = markdown ?? '';
-    // Katex only has work to do where the answer holds math, and the plugin
-    // walks the whole tree to find it, so it is left out when there is none.
-    if (source.includes('$') || source.includes('\\(')) plugins.push(rehypeKatex);
-    if (searchPlugin) plugins.push(searchPlugin as RehypePlugin);
-    return plugins;
-  }, [markdown, searchPlugin]);
+function createSearchHighlightPlugin(search: SearchContext | undefined): (() => (tree: unknown) => void) | undefined {
+  if (!search?.query) return undefined;
 
-  return (
-    <div className="prose-markdown select-text">
-      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>
-        {markdown || ''}
-      </ReactMarkdown>
-    </div>
-  );
-});
+  const query = search.query;
+
+  return () => (tree: unknown) => {
+    visit(tree as Parameters<typeof visit>[0], 'text', (node, key, parent) => {
+      const text = (node as { value?: string }).value;
+      if (!text || key === undefined) return;
+      const parentNode = parent as { children: Array<Record<string, unknown>> } | undefined;
+      if (!parentNode) return;
+
+      const segments = splitOnOccurrences(text, query);
+      if (segments.every((segment) => segment.matchIndex === null)) return;
+
+      const newNodes: Array<Record<string, unknown>> = segments.map((segment) =>
+        segment.matchIndex === null
+          ? { type: 'text', value: segment.text }
+          : {
+              type: 'element',
+              tagName: 'mark',
+              properties: {
+                className:
+                  search.globalOffset + segment.matchIndex === search.activeIndex ? [SEARCH_HIT_CLASS, SEARCH_HIT_ACTIVE_CLASS] : [SEARCH_HIT_CLASS],
+              },
+              children: [{ type: 'text', value: segment.text }],
+            },
+      );
+
+      const position = Number(key);
+      parentNode.children.splice(position, 1, ...newNodes);
+      return position + newNodes.length;
+    });
+  };
+}
 
 interface MarkdownProps {
   readonly markdown?: string;
@@ -178,13 +194,28 @@ interface MarkdownProps {
 
 export const Markdown = memo(({ markdown, search }: MarkdownProps) => {
   const throttledMarkdown = useThrottledValue(markdown ?? '', markdownRefreshMs(markdown ?? ''));
+  const searchPlugin = useMemo(() => createSearchHighlightPlugin(search), [search?.query, search?.globalOffset, search?.activeIndex]);
+  // Keyed on the throttled value, not the raw prop: a fresh plugin array per
+  // streamed token would reparse even when the displayed text has not moved.
+  const rehypePlugins = useMemo(() => {
+    const plugins: RehypePlugin[] = [];
+    // Katex only has work to do where the answer holds math, and the plugin
+    // walks the whole tree to find it, so it is left out when there is none.
+    if (throttledMarkdown.includes('$') || throttledMarkdown.includes('\\(')) plugins.push(rehypeKatex);
+    if (searchPlugin) plugins.push(searchPlugin as RehypePlugin);
+    return plugins;
+  }, [throttledMarkdown, searchPlugin]);
 
   if (!markdown) return null;
 
   return (
     <div className="group relative w-full">
       <div className="break-words overflow-wrap-anywhere">
-        <MarkdownBlock markdown={throttledMarkdown} search={search} />
+        <div className="prose-markdown select-text">
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>
+            {throttledMarkdown}
+          </ReactMarkdown>
+        </div>
       </div>
       <div className="hidden group-hover:block absolute -bottom-1 right-2 animate-fade-in rounded z-10">
         <Tooltip content="Copy as markdown" side="left">

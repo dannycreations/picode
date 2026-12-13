@@ -2,7 +2,7 @@ import { cn } from 'cn';
 import { Play, Square, X } from 'lucide-react';
 import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 
-import { elapsedSeconds, hasVisibleText, standardizePath } from '@pi-code/shared/utilities/common';
+import { elapsedSeconds, hasVisibleText, relativeToWorkspace, standardizePath } from '@pi-code/shared/utilities/common';
 import { CodeBlock } from '@pi-code/webview/components/chat/CodeBlock';
 import { getToolPatternConfig } from '@pi-code/webview/components/chat/helpers/tool-pattern';
 import { MessageHeader } from '@pi-code/webview/components/chat/messages/MessageHeader';
@@ -12,7 +12,6 @@ import { Spinner } from '@pi-code/webview/components/shared/Spinner';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useNow } from '@pi-code/webview/hooks/useNow';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
-import { formatDuration, relativeToWorkspace } from '@pi-code/webview/utilities/common';
 import { buildToolSections, CANCELLABLE_TOOLS, getDiffStat, getFirstDiffLine, getToolHeaderMeta } from '@pi-code/webview/utilities/tool';
 
 import type { FC } from 'react';
@@ -48,6 +47,13 @@ const ElapsedTimer: FC<ElapsedTimerProps> = ({ startTs, isRunning, duration, rev
   );
 };
 
+export function formatDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
 function togglePattern(list: readonly string[], pattern: string): string[] {
   return list.includes(pattern) ? list.filter((entry) => entry !== pattern) : [...list, pattern];
 }
@@ -66,16 +72,9 @@ const DiffStat: FC<{ content?: string; className?: string }> = ({ content, class
 };
 
 interface ToolSectionProps {
-  readonly section: ToolSection;
+  readonly rendered: RenderedSection;
   readonly isFirst: boolean;
   readonly isLast: boolean;
-  readonly showTimer: boolean;
-  readonly isRunning: boolean;
-  readonly isWaiting?: boolean;
-  readonly startTs: number;
-  readonly duration?: number;
-  readonly revealTimerOnHover?: boolean;
-  readonly canCancel?: boolean;
   readonly onCancel: (toolCallId: string) => void;
   readonly onOpenFile: (path: string, content?: string) => void;
   readonly onOpenSubagent?: (toolCallId: string) => void;
@@ -83,20 +82,15 @@ interface ToolSectionProps {
 
 const ToolSection: FC<ToolSectionProps> = memo(
   ({
-    section: { id, title, subtitle, content, language, openPath, status },
+    rendered: { section, showTimer, isRunning, isWaiting, startTs, duration, canCancel, isDone },
     isFirst,
     isLast,
-    showTimer,
-    isRunning,
-    isWaiting,
-    startTs,
-    duration,
-    revealTimerOnHover,
-    canCancel,
     onCancel,
     onOpenFile,
     onOpenSubagent,
   }) => {
+    const { id, title, subtitle, content, language, openPath, status } = section;
+    const revealTimerOnHover = showTimer && isDone;
     const [open, setOpen] = useState(false);
     const hasContent = !!content && hasVisibleText(content);
     const isApproval = status === 'approval';
@@ -224,6 +218,43 @@ function withExitCode(section: ToolSection): ToolSection {
   return { ...section, subtitle: code };
 }
 
+function buildRenderedSections(message: ToolChatMessage, sections: readonly ToolSection[], activeWorkspace: string) {
+  const isSubagent = message.toolName === 'spawn_subagent';
+  const isDeleted = message.toolName === 'delete_file';
+
+  return sections.map((section) => {
+    const normalizedTitle = standardizePath(relativeToWorkspace(section.openPath ?? section.title, activeWorkspace));
+    const titledSection: ToolSection = normalizedTitle === section.title ? section : { ...section, title: normalizedTitle };
+
+    const sectionStatus = titledSection.status ?? message.toolStatus;
+    const isRunning = sectionStatus === 'running';
+    const isWaiting = isRunning && isSubagent && !titledSection.content;
+    const isDone = !isRunning && titledSection.duration !== undefined;
+    const subagentDone = isSubagent && isDone;
+    const showTimer = message.toolName === 'execute_command' || (isSubagent && titledSection.content !== undefined);
+    // Only a call the extension can stop on its own offers the button.
+    const canCancel = isRunning && message.toolName !== undefined && CANCELLABLE_TOOLS.has(message.toolName);
+
+    const displaySection = subagentDone
+      ? { ...withExitCode(titledSection), subtitle: appendElapsed(titledSection.subtitle, titledSection.duration) }
+      : withExitCode(titledSection);
+
+    return {
+      section: isDeleted ? { ...displaySection, openPath: undefined } : displaySection,
+      approvalMessage: titledSection.approvalMessage,
+      isRunning,
+      isWaiting,
+      isDone,
+      showTimer: showTimer && !subagentDone,
+      canCancel,
+      startTs: section.timestamp ?? message.timestamp,
+      duration: section.duration,
+    };
+  });
+}
+
+type RenderedSection = ReturnType<typeof buildRenderedSections>[number];
+
 interface ToolMessageProps {
   readonly message: ToolChatMessage;
   readonly onRespondTool: (msgId: string, approved: boolean) => void;
@@ -239,40 +270,7 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
 
   const patternConfig = useMemo(() => getToolPatternConfig(message, settings, sections), [message, settings, sections]);
 
-  const renderedSections = useMemo(() => {
-    const isSubagent = message.toolName === 'spawn_subagent';
-    const isDeleted = message.toolName === 'delete_file';
-
-    return sections.map((section) => {
-      const normalizedTitle = standardizePath(relativeToWorkspace(section.openPath ?? section.title, activeWorkspace));
-      const titledSection: ToolSection = normalizedTitle === section.title ? section : { ...section, title: normalizedTitle };
-
-      const sectionStatus = titledSection.status ?? message.toolStatus;
-      const isRunning = sectionStatus === 'running';
-      const isWaiting = isRunning && isSubagent && !titledSection.content;
-      const isDone = !isRunning && titledSection.duration !== undefined;
-      const subagentDone = isSubagent && isDone;
-      const showTimer = message.toolName === 'execute_command' || (isSubagent && titledSection.content !== undefined);
-      // Only a call the extension can stop on its own offers the button.
-      const canCancel = isRunning && message.toolName !== undefined && CANCELLABLE_TOOLS.has(message.toolName);
-
-      const displaySection = subagentDone
-        ? { ...withExitCode(titledSection), subtitle: appendElapsed(titledSection.subtitle, titledSection.duration) }
-        : withExitCode(titledSection);
-
-      return {
-        section: isDeleted ? { ...displaySection, openPath: undefined } : displaySection,
-        approvalMessage: titledSection.approvalMessage,
-        isRunning,
-        isWaiting,
-        isDone,
-        showTimer: showTimer && !subagentDone,
-        canCancel,
-        startTs: section.timestamp ?? message.timestamp,
-        duration: section.duration,
-      };
-    });
-  }, [sections, activeWorkspace, message.toolName, message.toolStatus, message.timestamp]);
+  const renderedSections = useMemo(() => buildRenderedSections(message, sections, activeWorkspace), [message, sections, activeWorkspace]);
 
   const onTogglePattern = (pattern: string, allow: boolean): void => {
     if (!patternConfig) return;
@@ -300,7 +298,7 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
 
   // The extension stops the one call, so the rest of the task keeps running.
   const cancelTool = useCallback((toolCallId: string): void => {
-    useChatStore.getState().cancelToolCall(toolCallId);
+    useChatStore.getState().send({ type: 'cancel_tool_call', tool_call_id: toolCallId });
   }, []);
 
   // A sub-agent has a session of its own, which opens next to the task that
@@ -313,10 +311,10 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
   const openFile = useCallback(
     (target: string, content?: string) => {
       if (message.toolName === 'edit_file') {
-        useChatStore.getState().openFile(target, { line: getFirstDiffLine(content), diff: true });
+        useChatStore.getState().send({ type: 'open_file', text: target, values: { line: getFirstDiffLine(content), diff: true } });
         return;
       }
-      useChatStore.getState().openFile(target);
+      useChatStore.getState().send({ type: 'open_file', text: target });
     },
     [message.toolName],
   );
@@ -335,16 +333,9 @@ export const ToolMessage: FC<ToolMessageProps> = ({ message, onRespondTool }) =>
             const item = (
               <Fragment key={index}>
                 <ToolSection
-                  section={rendered.section}
+                  rendered={rendered}
                   isFirst={index === 0}
                   isLast={renderedSections.length === 1 && !rendered.approvalMessage}
-                  showTimer={rendered.showTimer}
-                  isRunning={rendered.isRunning}
-                  isWaiting={rendered.isWaiting}
-                  startTs={rendered.startTs}
-                  duration={rendered.duration}
-                  revealTimerOnHover={rendered.showTimer && rendered.isDone}
-                  canCancel={rendered.canCancel}
                   onCancel={cancelTool}
                   onOpenFile={openFile}
                   onOpenSubagent={

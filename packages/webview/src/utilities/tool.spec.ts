@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildToolSections, getDiffStat, getFirstDiffLine, getToolFilePaths, getToolHeaderMeta, GROUP_TOOLS } from '@pi-code/webview/utilities/tool';
+import { buildToolSections, getDiffStat, getFirstDiffLine, getToolFilePaths, getToolHeaderMeta, isGroupTool } from '@pi-code/webview/utilities/tool';
 
 import type { ToolChatMessage } from '@pi-code/shared/core/types';
 
@@ -50,7 +50,7 @@ describe('buildToolSections mcp', () => {
   });
 
   it('groups consecutive calls like other section-rendered tools', () => {
-    expect(GROUP_TOOLS.has('mcp')).toBe(true);
+    expect(isGroupTool('mcp')).toBe(true);
   });
 });
 

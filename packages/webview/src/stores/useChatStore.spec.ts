@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { defaultSettings } from '@pi-code/shared/core/settings';
-import { setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
+import { defaultSettingValue, SETTING_KEYS } from '@pi-code/shared/core/settings';
+import { resolveThinkingLevel, setComposerTextarea, useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { ExtensionToWebviewMessage, ModelItem, ModelSelection } from '@pi-code/shared/core/protocol';
+import type { AppSettings } from '@pi-code/shared/core/settings';
 import type { ChatMessage, StatsData } from '@pi-code/shared/core/types';
+
+function makeSettings(): AppSettings {
+  return Object.fromEntries(SETTING_KEYS.map((key) => [key, defaultSettingValue(key)])) as AppSettings;
+}
 
 const stats = (contextTokens: number): StatsData => ({
   tokensIn: 1000,
@@ -302,7 +307,7 @@ describe('queued reply', () => {
 
 describe('model catalog refresh', () => {
   // init_data requires a full settings snapshot; the defaults keep it irrelevant here.
-  const settings = defaultSettings();
+  const settings = makeSettings();
   const initData = (models: ModelItem[], defaultModel?: ModelSelection): ExtensionToWebviewMessage => ({
     type: 'init_data',
     payload: { models, default_model: defaultModel, settings, commands: [] },
@@ -360,7 +365,7 @@ describe('init_data thinking level clamp', () => {
       models: [model('fast', ['off', 'low']), model('deep', ['high'])],
       default_model: select('deep'),
       default_thinking_level: level,
-      settings: defaultSettings(),
+      settings: makeSettings(),
       commands: [],
     },
   });
@@ -379,7 +384,7 @@ describe('init_data thinking level clamp', () => {
 
 describe('suggestion results', () => {
   beforeEach(() => {
-    useChatStore.setState({ searchResults: [], commitResults: null });
+    useChatStore.setState({ searchResults: null, commitResults: null });
   });
 
   it('drops a reply that answers an older query than the newest one sent', () => {
@@ -388,14 +393,14 @@ describe('suggestion results', () => {
     const store = useChatStore.getState();
     store.send({ type: 'search_files', query: 'alpha' });
     apply([{ type: 'search_results', payload: { query: 'alpha', paths: ['src/alpha.ts'] } }]);
-    expect(useChatStore.getState().searchResults).toEqual(['src/alpha.ts']);
+    expect(useChatStore.getState().searchResults).toEqual({ query: 'alpha', paths: ['src/alpha.ts'] });
 
     store.send({ type: 'search_files', query: 'alpha-beta' });
     apply([{ type: 'search_results', payload: { query: 'alpha', paths: ['stale.ts'] } }]);
-    expect(useChatStore.getState().searchResults).toEqual(['src/alpha.ts']);
+    expect(useChatStore.getState().searchResults).toEqual({ query: 'alpha', paths: ['src/alpha.ts'] });
 
     apply([{ type: 'search_results', payload: { query: 'alpha-beta', paths: ['src/beta.ts'] } }]);
-    expect(useChatStore.getState().searchResults).toEqual(['src/beta.ts']);
+    expect(useChatStore.getState().searchResults).toEqual({ query: 'alpha-beta', paths: ['src/beta.ts'] });
   });
 });
 
@@ -548,5 +553,26 @@ describe('openable sub-agent sessions', () => {
     apply([{ type: 'subagent_sessions', payload: { toolCallIds: [] } }]);
 
     expect(useChatStore.getState().openableSubagents).toEqual([]);
+  });
+});
+
+describe('resolveThinkingLevel', () => {
+  const levels = ['off', 'low', 'medium'] as const;
+
+  it('keeps the preferred level while the model supports it', () => {
+    expect(resolveThinkingLevel(levels, 'low')).toBe('low');
+  });
+
+  it('falls back when the preferred level is unsupported or absent', () => {
+    expect(resolveThinkingLevel(levels, 'high')).toBe('medium');
+    expect(resolveThinkingLevel(levels, null)).toBe('medium');
+  });
+
+  it('falls back to the first level when only "off" exists', () => {
+    expect(resolveThinkingLevel(['off'] as const, null)).toBe('off');
+  });
+
+  it('returns null for a model without thinking levels', () => {
+    expect(resolveThinkingLevel([], null)).toBeNull();
   });
 });

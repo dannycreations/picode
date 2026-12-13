@@ -80,30 +80,15 @@ export const SETTING_FIELDS: SettingFieldRegistry = {
   maxToolOutputSizeKb: { tab: 'context', label: 'Tool output size limit', slider: { step: 5, unit: 'KB' } },
 };
 
-const ROOT_KEYS_BY_TAB = new Map<SettingsTabId, SettingKey[]>();
-const CHILD_KEYS_BY_PARENT = new Map<SettingKey, SettingKey[]>();
-
-// The registry is static, so the tab/child groupings are built once instead
-// of filtering the whole registry on every call.
-for (const key of SETTING_KEYS) {
-  const field = SETTING_FIELDS[key];
-  if (field.parent) {
-    const siblings = CHILD_KEYS_BY_PARENT.get(field.parent) ?? [];
-    siblings.push(key);
-    CHILD_KEYS_BY_PARENT.set(field.parent, siblings);
-  } else {
-    const roots = ROOT_KEYS_BY_TAB.get(field.tab) ?? [];
-    roots.push(key);
-    ROOT_KEYS_BY_TAB.set(field.tab, roots);
-  }
-}
-
 export function getRootFieldKeys(tab: SettingsTabId): readonly SettingKey[] {
-  return ROOT_KEYS_BY_TAB.get(tab) ?? [];
+  return SETTING_KEYS.filter((key) => {
+    const field = SETTING_FIELDS[key];
+    return !field.parent && field.tab === tab;
+  });
 }
 
 export function getChildFieldKeys(parent: SettingKey): readonly SettingKey[] {
-  return CHILD_KEYS_BY_PARENT.get(parent) ?? [];
+  return SETTING_KEYS.filter((key) => SETTING_FIELDS[key].parent === parent);
 }
 
 export function matchesQuery(key: SettingKey, query: string): boolean {

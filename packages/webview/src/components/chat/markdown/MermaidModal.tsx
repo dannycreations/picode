@@ -1,7 +1,6 @@
 import { cn } from 'cn';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
-import { usePanZoom } from '@pi-code/webview/components/chat/markdown/hooks/usePanZoom';
 import { CopyButton } from '@pi-code/webview/components/shared/CopyButton';
 import { IconButton } from '@pi-code/webview/components/shared/IconButton';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
@@ -37,11 +36,56 @@ const ViewTab: FC<{ readonly icon: string; readonly label: string; readonly isAc
   </button>
 );
 
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 20;
+const ZOOM_STEP = 0.2;
+
+function clampZoom(value: number): number {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
+}
+
 export const MermaidModal: FC<MermaidModalProps> = ({ code, svgContent, initialViewMode, onClose, onSave }) => {
   // The modal mounts only while open, so the tab it opens on is set once here
   // and the caller never tracks tab state for it.
   const [modalViewMode, setModalViewMode] = useState<ViewMode>(initialViewMode);
-  const { zoomLevel, dragPosition, isDragging, adjustZoom, handleWheel, startDrag, onDrag, stopDrag, setZoom, resetPan } = usePanZoom();
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [dragPosition, setDragPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  const adjustZoom = useCallback((amount: number): void => {
+    setZoomLevel((prev) => clampZoom(prev + amount));
+  }, []);
+  const setZoom = useCallback((value: number): void => {
+    setZoomLevel(clampZoom(value));
+  }, []);
+  const resetPan = useCallback((): void => {
+    setDragPosition({ x: 0, y: 0 });
+  }, []);
+  const handleWheel = useCallback(
+    (e: WheelEvent): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      adjustZoom(e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP);
+    },
+    [adjustZoom],
+  );
+  const startDrag = useCallback((e: MouseEvent): void => {
+    e.preventDefault();
+    setIsDragging(true);
+  }, []);
+  const onDrag = useCallback(
+    (e: MouseEvent): void => {
+      if (!isDragging) return;
+      setDragPosition((prev) => ({
+        x: prev.x + e.movementX / zoomLevel,
+        y: prev.y + e.movementY / zoomLevel,
+      }));
+    },
+    [isDragging, zoomLevel],
+  );
+  const stopDrag = useCallback((): void => {
+    setIsDragging(false);
+  }, []);
   const isDiagram = modalViewMode === 'diagram';
   const areaRef = useRef<HTMLDivElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null);

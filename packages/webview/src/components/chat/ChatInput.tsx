@@ -7,15 +7,16 @@ import { logger } from '@pi-code/shared/core/logger';
 import { defaultSettingValue } from '@pi-code/shared/core/settings';
 import { standardizePath } from '@pi-code/shared/utilities/common';
 import { classifyFileByContent } from '@pi-code/webview/components/chat/helpers/attachment';
+import { applyCommand, matchCommands, readCommandQuery } from '@pi-code/webview/components/chat/helpers/command';
 import { splitTokenSegments } from '@pi-code/webview/components/chat/helpers/highlight';
-import { useChatCommand, useChatMention, useChatTag } from '@pi-code/webview/components/chat/hooks/useSuggestion';
+import { useChatMention, useChatTag, useSuggestion } from '@pi-code/webview/components/chat/hooks/useSuggestion';
 import { CommandMenu, SuggestionMenu } from '@pi-code/webview/components/chat/SuggestionMenu';
 import { AttachmentRow } from '@pi-code/webview/components/shared/AttachmentThumb';
 import { Tooltip } from '@pi-code/webview/components/shared/Tooltip';
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
-import { readFileAsDataUrl } from '@pi-code/webview/utilities/common';
 
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent, RefObject } from 'react';
+import type { CommandItem } from '@pi-code/shared/core/protocol';
 import type { Attachment } from '@pi-code/shared/core/types';
 import type { CommitTagItem } from '@pi-code/webview/components/chat/helpers/mention';
 import type { UseSuggestionReturn } from '@pi-code/webview/components/chat/hooks/useSuggestion';
@@ -50,7 +51,15 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
   const fileInputRef = useRef<HTMLInputElement>(null);
   const matchRef = useRef<HTMLDivElement>(null);
 
-  const command = useChatCommand({ commands, value: inputValue, setValue: setInputValue, textareaRef });
+  const resolveCommands = useCallback((query: string) => matchCommands(commands, query), [commands]);
+  const command = useSuggestion<CommandItem>({
+    value: inputValue,
+    setValue: setInputValue,
+    textareaRef,
+    readQuery: readCommandQuery,
+    applyInsertion: (text, _caret, item) => applyCommand(text, item.name),
+    resolveItems: resolveCommands,
+  });
   const mention = useChatMention({ value: inputValue, setValue: setInputValue, textareaRef });
   const commit = useChatTag({ value: inputValue, setValue: setInputValue, textareaRef });
   const suggestionControllers: readonly SuggestionController[] = [command, mention, commit];
@@ -75,7 +84,18 @@ export const ChatInput = memo(({ onSend, sendingDisabled, placeholderText, texta
 
   const attachImage = async (file: File): Promise<void> => {
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          if (e.target?.result) {
+            resolve(e.target.result as string);
+          } else {
+            reject(new Error('File reading resulted in empty payload.'));
+          }
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
       pushAttachment({ kind: 'image', dataUrl });
     } catch (err) {
       logger.error('Failed to attach image:', err);

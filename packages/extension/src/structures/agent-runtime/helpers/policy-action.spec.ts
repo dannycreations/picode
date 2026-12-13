@@ -10,9 +10,11 @@ import {
   resolvePathAction,
   resolveReadPath,
 } from '@pi-code/extension/structures/agent-runtime/helpers/policy-action';
-import { defaultSettings } from '@pi-code/shared/core/settings';
+import { defaultSettingValue, SETTING_KEYS } from '@pi-code/shared/core/settings';
 
-const DEFAULT_SETTINGS = defaultSettings();
+import type { AppSettings } from '@pi-code/shared/core/settings';
+
+const DEFAULT_SETTINGS: AppSettings = Object.fromEntries(SETTING_KEYS.map((key) => [key, defaultSettingValue(key)])) as AppSettings;
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { applyCommand, matchCommands, readCommandQuery } from '@pi-code/webview/components/chat/helpers/command';
 import {
   applyMention,
   applyTag,
@@ -12,7 +11,7 @@ import {
 import { useChatStore } from '@pi-code/webview/stores/useChatStore';
 
 import type { ChangeEvent, Dispatch, KeyboardEvent, RefObject, SetStateAction } from 'react';
-import type { CommandItem, WebviewToExtensionMessage } from '@pi-code/shared/core/protocol';
+import type { WebviewToExtensionMessage } from '@pi-code/shared/core/protocol';
 import type { CommitTagItem } from '@pi-code/webview/components/chat/helpers/mention';
 
 interface UseSuggestionProps<T> {
@@ -43,7 +42,7 @@ export interface UseSuggestionReturn<T> {
   readonly syncCaret: () => void;
 }
 
-const useSuggestion = <T>(props: UseSuggestionProps<T>): UseSuggestionReturn<T> => {
+export const useSuggestion = <T>(props: UseSuggestionProps<T>): UseSuggestionReturn<T> => {
   const { value, setValue, textareaRef, readQuery, applyInsertion, resolveItems } = props;
 
   const [caret, setCaret] = useState(0);
@@ -158,46 +157,26 @@ interface ComposerProps {
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
 }
 
-interface UseCommandProps extends ComposerProps {
-  readonly commands: readonly CommandItem[];
-}
-
-export const useChatCommand = ({ commands, value, setValue, textareaRef }: UseCommandProps): UseSuggestionReturn<CommandItem> => {
-  const resolveItems = useCallback((query: string) => matchCommands(commands, query), [commands]);
-
-  return useSuggestion<CommandItem>({
-    value,
-    setValue,
-    textareaRef,
-    readQuery: readCommandQuery,
-    applyInsertion: (text, _caret, command) => applyCommand(text, command.name),
-    resolveItems,
-  });
-};
-
 const SEARCH_DEBOUNCE_MS = 200;
 
-type SearchRequestBuilder = (query: string) => WebviewToExtensionMessage;
-
-const requestCommitSearch: SearchRequestBuilder = (query) => ({ type: 'search_commits', query });
-
-const requestFileSearch: SearchRequestBuilder = (query) => ({ type: 'search_files', query });
-
-const useDebouncedSearch = (query: string | null, buildRequest: SearchRequestBuilder): void => {
+const useDebouncedSearch = (query: string | null, type: 'search_files' | 'search_commits'): void => {
   useEffect(() => {
     if (query === null) return;
-    const message = buildRequest(query);
+    // The message type is a plain string, so this effect only re-arms when
+    // the query itself changes, never on an unrelated re-render.
+    const message: WebviewToExtensionMessage = type === 'search_files' ? { type: 'search_files', query } : { type: 'search_commits', query };
     const handle = setTimeout(() => useChatStore.getState().send(message), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(handle);
-  }, [query, buildRequest]);
+  }, [query, type]);
 };
 
 export const useChatMention = ({ value, setValue, textareaRef }: ComposerProps): UseSuggestionReturn<string> => {
   const searchResults = useChatStore((state) => state.searchResults);
 
-  // Results arrive asynchronously through the store; reading them here keeps a
-  // single source instead of mirroring store state into hook state.
-  const resolveResults = useCallback(() => searchResults, [searchResults]);
+  // Results arrive asynchronously through the store and are tagged with the
+  // query they answer, so a reply that lands after the box moved on to a new
+  // query never shows under the new one.
+  const resolveResults = useCallback((query: string) => (searchResults?.query === query ? searchResults.paths : []), [searchResults]);
 
   const suggestion = useSuggestion<string>({
     value,
@@ -208,7 +187,7 @@ export const useChatMention = ({ value, setValue, textareaRef }: ComposerProps):
     resolveItems: resolveResults,
   });
 
-  useDebouncedSearch(suggestion.query, requestFileSearch);
+  useDebouncedSearch(suggestion.query, 'search_files');
 
   return suggestion;
 };
@@ -216,9 +195,13 @@ export const useChatMention = ({ value, setValue, textareaRef }: ComposerProps):
 export const useChatTag = ({ value, setValue, textareaRef }: ComposerProps): UseSuggestionReturn<CommitTagItem> => {
   const commitResults = useChatStore((state) => state.commitResults);
 
-  // Null results mean a search is in flight: no items keep the menu closed
-  // until this query's response lands, so it never renders a half-loaded list.
-  const resolveItems = useCallback(() => (commitResults ? [WORKING_CHANGES_ITEM, ...commitResults.map(toCommitTagItem)] : []), [commitResults]);
+  // Results are tagged with their query: until this query's response lands
+  // the tag does not match, no items are offered, and the menu stays closed
+  // instead of showing the previous query's list.
+  const resolveItems = useCallback(
+    (query: string) => (commitResults?.query === query ? [WORKING_CHANGES_ITEM, ...commitResults.commits.map(toCommitTagItem)] : []),
+    [commitResults],
+  );
 
   const suggestion = useSuggestion<CommitTagItem>({
     value,
@@ -229,13 +212,7 @@ export const useChatTag = ({ value, setValue, textareaRef }: ComposerProps): Use
     resolveItems,
   });
 
-  // Drop the previous list as soon as the query changes, so the menu never
-  // shows results from an older query while the new search is in flight.
-  useEffect(() => {
-    if (suggestion.query !== null) useChatStore.setState({ commitResults: null });
-  }, [suggestion.query]);
-
-  useDebouncedSearch(suggestion.query, requestCommitSearch);
+  useDebouncedSearch(suggestion.query, 'search_commits');
 
   return suggestion;
 };

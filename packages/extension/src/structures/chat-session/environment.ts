@@ -3,10 +3,9 @@ import ignore from 'ignore';
 import { FileType, TabInputText, Uri, window, workspace } from 'vscode';
 
 import { readAppSettings } from '@pi-code/extension/core/settings';
-import { mapConcurrent } from '@pi-code/extension/utilities/concurrency';
 import { excludeVcsEntries } from '@pi-code/extension/utilities/fs';
 import { getGitRepository, getIgnoredPaths } from '@pi-code/extension/utilities/git';
-import { toRelativePath, toWorkspaceRelativePath } from '@pi-code/extension/utilities/vscode';
+import { toRelativePath } from '@pi-code/extension/utilities/vscode';
 import { logger } from '@pi-code/shared/core/logger';
 import { pathCollator, standardizePath } from '@pi-code/shared/utilities/common';
 import { wrapCodeBlock } from '@pi-code/shared/utilities/markdown';
@@ -16,23 +15,10 @@ import type { Change, Repository } from '@pi-code/extension/types/git';
 import type { FileChild } from '@pi-code/extension/utilities/fs';
 
 const MAX_WALK_DEPTH = 64;
-const WALK_CONCURRENCY = 10;
 
 interface LocalIgnore {
   readonly relativeDir: string;
   readonly filter: ReturnType<typeof ignore>;
-}
-
-interface UriNode {
-  readonly uri: Uri;
-  readonly relative: string;
-  readonly depth: number;
-  readonly ignores: readonly LocalIgnore[];
-}
-
-interface WalkEntry {
-  readonly child: FileChild;
-  readonly uri: Uri;
 }
 
 const textDecoder = new TextDecoder();
@@ -72,13 +58,11 @@ export async function walkWorkspace(
   excludeIgnoredFiles: boolean,
   repo: Repository | null = null,
 ): Promise<{ paths: string[]; hitLimit: boolean }> {
-  const rootUri = Uri.file(cwd);
   const useLocalGitignore = excludeIgnoredFiles && !repo;
-
   const fileResults: string[] = [];
 
-  const processNode = async (node: UriNode): Promise<UriNode[]> => {
-    const { uri, relative, depth, ignores } = node;
+  const walk = async (uri: Uri, relative: string, depth: number, ignores: readonly LocalIgnore[]): Promise<void> => {
+    if (fileResults.length > limit) return;
 
     let children: FileChild[];
     try {
@@ -93,12 +77,11 @@ export async function walkWorkspace(
       );
     } catch (err) {
       logger.debug(`Skipping unreadable directory ${uri.fsPath}:`, err);
-      return [];
+      return;
     }
+    if (children.length === 0) return;
 
-    if (children.length === 0) return [];
-
-    const entries: WalkEntry[] = children.map((child) => ({ child, uri: Uri.joinPath(uri, child.name) }));
+    const entries = children.map((child) => ({ child, uri: Uri.joinPath(uri, child.name) }));
 
     let localIgnores = ignores;
     if (useLocalGitignore) {
@@ -115,9 +98,8 @@ export async function walkWorkspace(
           entries.map((entry) => entry.uri.fsPath),
         )
       : null;
-
-    const nextNodes: UriNode[] = [];
     const relativePrefix = relative === '' ? '' : `${relative}/`;
+    const subdirs: Array<{ uri: Uri; relative: string }> = [];
 
     for (const { child, uri: childUri } of entries) {
       // Past the limit the caller only learns that more existed, so stop
@@ -132,24 +114,20 @@ export async function walkWorkspace(
       }
 
       if (child.isDir) {
-        if (depth < MAX_WALK_DEPTH && !child.isSymlink) {
-          nextNodes.push({ uri: childUri, relative: childRelative, depth: depth + 1, ignores: localIgnores });
-        }
+        if (depth < MAX_WALK_DEPTH && !child.isSymlink) subdirs.push({ uri: childUri, relative: childRelative });
         continue;
       }
 
       if (child.isFile) fileResults.push(childRelative);
     }
 
-    return nextNodes;
+    for (const subdir of subdirs) {
+      await walk(subdir.uri, subdir.relative, depth + 1, localIgnores);
+      if (fileResults.length > limit) break;
+    }
   };
 
-  // The tree is walked one level at a time, so only the current frontier is
-  // held in memory and each level is read with a bounded number of workers.
-  let level: UriNode[] = [{ uri: rootUri, relative: '', depth: 0, ignores: [] }];
-  while (level.length > 0 && fileResults.length <= limit) {
-    level = (await mapConcurrent(level, WALK_CONCURRENCY, processNode)).flat().filter((node): node is UriNode => node !== undefined);
-  }
+  await walk(Uri.file(cwd), '', 0, []);
 
   fileResults.sort((a, b) => pathCollator.compare(a, b));
 
@@ -202,7 +180,7 @@ export async function getEnvironmentDetails(cwd: string, includeFileDetails = fa
 
   if (maxOpenTabsContext > 0) {
     const visibleFiles = window.visibleTextEditors.flatMap((editor) => {
-      const path = toWorkspaceRelativePath(editor.document.uri);
+      const path = workspace.getWorkspaceFolder(editor.document.uri) ? toRelativePath(editor.document.uri) : undefined;
       return path === undefined ? [] : [path];
     });
     details = appendPathSection(details, 'VS Code Visible Files', 'visible files', visibleFiles, maxOpenTabsContext);
@@ -211,7 +189,8 @@ export async function getEnvironmentDetails(cwd: string, includeFileDetails = fa
       .flatMap((group) => group.tabs)
       .filter((tab) => tab.input instanceof TabInputText)
       .flatMap((tab) => {
-        const path = toWorkspaceRelativePath((tab.input as TabInputText).uri);
+        const uri = (tab.input as TabInputText).uri;
+        const path = workspace.getWorkspaceFolder(uri) ? toRelativePath(uri) : undefined;
         return path === undefined ? [] : [path];
       });
     details = appendPathSection(details, 'VS Code Open Tabs', 'open tabs', openTabs, maxOpenTabsContext);

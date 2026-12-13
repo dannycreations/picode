@@ -29,10 +29,6 @@ export function toRelativePath(target: Uri): string {
   return normalizeSeparators(workspace.asRelativePath(target, false));
 }
 
-export function toWorkspaceRelativePath(target: Uri): string | undefined {
-  return workspace.getWorkspaceFolder(target) ? toRelativePath(target) : undefined;
-}
-
 let trustStore: ProjectTrustStore | undefined;
 
 export function isProjectTrusted(cwd: string): boolean {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getMessageSearchText, resolveActiveMatch } from '@pi-code/webview/components/chat/helpers/search';
+import { getMessageSearchText, resolveActiveMatch } from '@pi-code/webview/components/chat/hooks/useChatSearch';
 
 import type { ChatMessage } from '@pi-code/shared/core/types';
 

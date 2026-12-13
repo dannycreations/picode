@@ -1,10 +1,10 @@
 import { cn } from 'cn';
-import { useState } from 'react';
+import mermaid from 'mermaid-compact';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { logger } from '@pi-code/shared/core/logger';
-import { svgToPng } from '@pi-code/webview/components/chat/markdown/helpers/mermaid';
-import { useMermaidRender } from '@pi-code/webview/components/chat/markdown/hooks/useMermaidRender';
+import { ensureMermaidInitialized, svgToPng } from '@pi-code/webview/components/chat/markdown/helpers/mermaid';
 import { MermaidModal } from '@pi-code/webview/components/chat/markdown/MermaidModal';
 import { Accordion } from '@pi-code/webview/components/shared/Accordion';
 import { CopyButton } from '@pi-code/webview/components/shared/CopyButton';
@@ -20,17 +20,52 @@ interface MermaidBlockProps {
   readonly code: string;
 }
 
+const RENDER_DEBOUNCE_MS = 500;
+
 export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
-  const [showModal, setShowModal] = useState(false);
-  const [initialModalMode, setInitialModalMode] = useState<ViewMode>('diagram');
+  const [modalMode, setModalMode] = useState<ViewMode | null>(null);
   const [isErrorExpanded, setIsErrorExpanded] = useState(false);
+  const [svgContent, setSvgContent] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const { ref: rootRef, hasBeenVisible } = useInViewport<HTMLDivElement>();
-  const { svgContent, isLoading, error } = useMermaidRender(code, hasBeenVisible);
+
+  useEffect(() => {
+    // The error belongs to the previous code, so it is cleared as soon as the
+    // new code starts loading.
+    setError(null);
+    if (!hasBeenVisible) return;
+    setIsLoading(true);
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      ensureMermaidInitialized();
+      const id = `mermaid-${Math.random().toString(36).substring(2)}`;
+      mermaid
+        .render(id, code)
+        .then(({ svg }) => {
+          if (cancelled) return;
+          setSvgContent(svg);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          logger.warn('Mermaid parse/render failed:', err);
+          setError(err instanceof Error ? err.message : 'Mermaid render error');
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoading(false);
+        });
+    }, RENDER_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [code, hasBeenVisible]);
 
   const openModal = (mode: ViewMode): void => {
-    setInitialModalMode(mode);
-    setShowModal(true);
+    setModalMode(mode);
   };
 
   const handleSave = async (e: MouseEvent) => {
@@ -110,15 +145,9 @@ export const MermaidBlock: FC<MermaidBlockProps> = ({ code }) => {
         </div>
       )}
 
-      {showModal &&
+      {modalMode &&
         createPortal(
-          <MermaidModal
-            code={code}
-            svgContent={svgContent}
-            initialViewMode={initialModalMode}
-            onClose={() => setShowModal(false)}
-            onSave={handleSave}
-          />,
+          <MermaidModal code={code} svgContent={svgContent} initialViewMode={modalMode} onClose={() => setModalMode(null)} onSave={handleSave} />,
           document.body,
         )}
     </div>

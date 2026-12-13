@@ -274,48 +274,7 @@ export function getSettingSpec(key: SettingKey): SettingSpec {
   return SETTINGS_SCHEMA[key];
 }
 
-export const MAX_RETRY_COUNT = SETTINGS_SCHEMA.retryOnError.maximum;
-
 export function defaultSettingValue<K extends SettingKey>(key: K): AppSettings[K] {
   const fallback = SETTINGS_SCHEMA[key].default;
   return (Array.isArray(fallback) ? [...fallback] : fallback) as AppSettings[K];
-}
-
-function coerceSetting<K extends SettingKey>(key: K, value: unknown): AppSettings[K] {
-  const spec = getSettingSpec(key);
-
-  switch (spec.type) {
-    case 'boolean': {
-      return (typeof value === 'boolean' ? value : defaultSettingValue(key)) as AppSettings[K];
-    }
-    case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) {
-        return defaultSettingValue(key);
-      }
-      return Math.min(Math.max(value, spec.minimum), spec.maximum) as AppSettings[K];
-    }
-    case 'string': {
-      return (typeof value === 'string' ? value : defaultSettingValue(key)) as AppSettings[K];
-    }
-    case 'string[]': {
-      if (Array.isArray(value)) {
-        return value.filter((item) => typeof item === 'string') as unknown as AppSettings[K];
-      }
-      return defaultSettingValue(key);
-    }
-  }
-}
-
-export function coerceSettings(values: Partial<Record<string, unknown>>): Partial<AppSettings> {
-  const result: Record<string, unknown> = {};
-  for (const key of SETTING_KEYS) {
-    if (key in values) {
-      result[key] = coerceSetting(key, values[key]);
-    }
-  }
-  return result as Partial<AppSettings>;
-}
-
-export function defaultSettings(): AppSettings {
-  return Object.fromEntries(SETTING_KEYS.map((key) => [key, defaultSettingValue(key)])) as AppSettings;
 }

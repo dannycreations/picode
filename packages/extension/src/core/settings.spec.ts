@@ -1,7 +1,14 @@
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { invalidateAppSettings, readEnvLevel, readModelSelection, readOutputLimits, readThinkingLevel } from '@pi-code/extension/core/settings';
+import {
+  invalidateAppSettings,
+  readAppSettings,
+  readEnvLevel,
+  readModelSelection,
+  readOutputLimits,
+  readThinkingLevel,
+} from '@pi-code/extension/core/settings';
 import { getSettingSpec, SETTING_KEYS } from '@pi-code/shared/core/settings';
 import manifest from '../../package.json' with { type: 'json' };
 import { buildManifestSettings } from '../../scripts/settings';
@@ -12,6 +19,32 @@ vi.mock('vscode', () => ({
   ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
   workspace: { getConfiguration: () => ({ get: (key: string) => configValues[key] }) },
 }));
+
+describe('readAppSettings coercion', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(configValues)) delete configValues[key];
+    invalidateAppSettings();
+  });
+
+  it('falls back to the default on a type mismatch', () => {
+    Object.assign(configValues, { autoApproveRead: 'yes', maxWorkspaceFiles: '100', commitMessageModel: 42, allowedReadPaths: 'src/**' });
+    const settings = readAppSettings();
+    expect(settings.autoApproveRead).toBe(false);
+    expect(settings.maxWorkspaceFiles).toBe(100);
+    expect(settings.commitMessageModel).toBe('');
+    expect(settings.allowedReadPaths).toEqual([]);
+  });
+
+  it('clamps numbers into the declared bounds', () => {
+    Object.assign(configValues, { autoCompactContextPercent: 999 });
+    expect(readAppSettings().autoCompactContextPercent).toBe(100);
+  });
+
+  it('keeps only string entries in list settings', () => {
+    Object.assign(configValues, { allowedExecuteCommands: ['npm', 7, null, 'git'] });
+    expect(readAppSettings().allowedExecuteCommands).toEqual(['npm', 'git']);
+  });
+});
 
 describe('readEnvLevel', () => {
   afterEach(() => {

@@ -6,7 +6,7 @@ import { isProjectTrusted } from '@pi-code/extension/utilities/vscode';
 import { DEFAULT_APP_ID } from '@pi-code/shared/core/constants';
 import { parseLogLevel } from '@pi-code/shared/core/logger';
 import { parseModelSelection } from '@pi-code/shared/core/protocol';
-import { coerceSettings, MAX_RETRY_COUNT, SETTING_KEYS } from '@pi-code/shared/core/settings';
+import { defaultSettingValue, getSettingSpec, SETTING_KEYS } from '@pi-code/shared/core/settings';
 import { BYTES_PER_KILOBYTE } from '@pi-code/shared/utilities/common';
 
 import type { AgentSession } from '@earendil-works/pi-coding-agent';
@@ -14,7 +14,7 @@ import type { WorkspaceConfiguration } from 'vscode';
 import type { OutputLimits } from '@pi-code/extension/utilities/truncate';
 import type { LevelSetting } from '@pi-code/shared/core/logger';
 import type { ModelSelection } from '@pi-code/shared/core/protocol';
-import type { AppSettings } from '@pi-code/shared/core/settings';
+import type { AppSettings, SettingKey } from '@pi-code/shared/core/settings';
 import type { ModelThinkingLevel } from '@pi-code/shared/core/types';
 
 // VS Code settings are read from the editor on demand and only change in
@@ -24,6 +24,41 @@ let cachedSettings: AppSettings | null = null;
 
 export function invalidateAppSettings(): void {
   cachedSettings = null;
+}
+
+function coerceSetting<K extends SettingKey>(key: K, value: unknown): AppSettings[K] {
+  const spec = getSettingSpec(key);
+
+  switch (spec.type) {
+    case 'boolean': {
+      return (typeof value === 'boolean' ? value : defaultSettingValue(key)) as AppSettings[K];
+    }
+    case 'number': {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return defaultSettingValue(key);
+      }
+      return Math.min(Math.max(value, spec.minimum), spec.maximum) as AppSettings[K];
+    }
+    case 'string': {
+      return (typeof value === 'string' ? value : defaultSettingValue(key)) as AppSettings[K];
+    }
+    case 'string[]': {
+      if (Array.isArray(value)) {
+        return value.filter((item) => typeof item === 'string') as unknown as AppSettings[K];
+      }
+      return defaultSettingValue(key);
+    }
+  }
+}
+
+function coerceSettings(values: Partial<Record<string, unknown>>): Partial<AppSettings> {
+  const result: Record<string, unknown> = {};
+  for (const key of SETTING_KEYS) {
+    if (key in values) {
+      result[key] = coerceSetting(key, values[key]);
+    }
+  }
+  return result as Partial<AppSettings>;
 }
 
 export function readAppSettings(): AppSettings {
@@ -50,7 +85,9 @@ export function readOutputLimits(): OutputLimits {
 export function applySessionOverrides(session: AgentSession): void {
   const settings = readAppSettings();
   const enabled = settings.retryOnError !== 0;
-  const maxRetries = settings.retryOnError === MAX_RETRY_COUNT ? Number.MAX_SAFE_INTEGER : settings.retryOnError;
+  const retrySpec = getSettingSpec('retryOnError');
+  const isUnlimited = retrySpec.type === 'number' && settings.retryOnError === retrySpec.maximum;
+  const maxRetries = isUnlimited ? Number.MAX_SAFE_INTEGER : settings.retryOnError;
   session.settingsManager.applyOverrides({ compaction: { enabled: false }, retry: { enabled, maxRetries } });
 }
 

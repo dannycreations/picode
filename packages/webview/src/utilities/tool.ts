@@ -115,16 +115,14 @@ const TOOL_META = {
 
 type GroupToolName = keyof typeof TOOL_META;
 
-export const GROUP_TOOLS: ReadonlySet<ToolName> = new Set(Object.keys(TOOL_META) as GroupToolName[]);
-
 export const CANCELLABLE_TOOLS: ReadonlySet<ToolName> = new Set(['execute_command', 'spawn_subagent']);
 
-function hasToolMeta(toolName: ToolName): toolName is GroupToolName {
+export function isGroupTool(toolName: ToolName): toolName is GroupToolName {
   return toolName in TOOL_META;
 }
 
 function toolMeta(toolName?: ToolName): ToolMeta {
-  if (toolName === undefined || !hasToolMeta(toolName)) return DEFAULT_TOOL_META;
+  if (toolName === undefined || !isGroupTool(toolName)) return DEFAULT_TOOL_META;
   return TOOL_META[toolName];
 }
 
